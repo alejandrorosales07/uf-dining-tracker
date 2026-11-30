@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'uf-dining-shell-v2';
+const SHELL_CACHE = 'uf-dining-shell-v3';
 const MENU_CACHE = 'uf-dining-json-v1';
 const SCOPE = new URL(self.registration.scope);
 const DATA_PATH = new URL('./data/', SCOPE).pathname;
@@ -20,14 +20,23 @@ self.addEventListener('activate', event => {
     })());
 });
 
+async function cachedFile(cache, request, isMenu) {
+    const response = await cache.match(request);
+    if (!isMenu || !response) return response;
+    const headers = new Headers(response.headers);
+    headers.set('X-UF-Dining-Saved', '1');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 async function networkFirst(request, cacheName, fallback) {
     const cache = await caches.open(cacheName);
+    const isMenu = cacheName === MENU_CACHE;
     try {
         const response = await fetch(request);
         if (response.ok) {
             try {
                 await cache.put(request, response.clone());
-                if (cacheName === MENU_CACHE) {
+                if (isMenu) {
                     const entries = await cache.keys();
                     await Promise.all(entries.slice(0, Math.max(0, entries.length - 24)).map(entry => cache.delete(entry)));
                 }
@@ -36,9 +45,9 @@ async function networkFirst(request, cacheName, fallback) {
             }
             return response;
         }
-        return (await cache.match(request)) ?? response;
+        return (await cachedFile(cache, request, isMenu)) ?? response;
     } catch {
-        return (await cache.match(request)) ?? (fallback && await cache.match(fallback)) ?? Response.error();
+        return (await cachedFile(cache, request, isMenu)) ?? (fallback && await cache.match(fallback)) ?? Response.error();
     }
 }
 

@@ -102,7 +102,7 @@ async function readMenuFile(path, valid) {
             });
             if (!response.ok) continue;
             const data = await response.json();
-            if (valid(data)) return data;
+            if (valid(data)) return { data, saved: response.headers.get('X-UF-Dining-Saved') === '1' };
         } catch {
             // Try the other copy when the connection or response is unavailable.
         } finally {
@@ -113,10 +113,10 @@ async function readMenuFile(path, valid) {
 }
 
 async function loadLocations() {
-    const data = await readMenuFile('locations.json', payload =>
+    const result = await readMenuFile('locations.json', payload =>
         Array.isArray(payload?.locations) && payload.locations.length > 0);
-    if (!data) return;
-    locations = data.locations;
+    if (!result) return;
+    locations = result.data.locations;
     if (!locations.some(venue => venue.id === selectedVenueId)) {
         selectedVenueId = locations.find(venue => venue.id === BROWARD)?.id ?? locations[0].id;
     }
@@ -150,8 +150,8 @@ async function refreshMenu() {
     const saved = menuSnapshot?.date === requestedDate ? menuSnapshot : null;
     const previousDay = !latest && !saved && !offset ? await readDate(shiftDate(requestedDate, -1)) : null;
     if (request !== menuRequest) return;
-    menuSnapshot = latest ?? saved ?? previousDay;
-    refreshFailed = !latest;
+    menuSnapshot = latest?.data ?? saved ?? previousDay?.data;
+    refreshFailed = !latest || latest.saved;
     menuLoading = false;
     renderMenu();
 }
