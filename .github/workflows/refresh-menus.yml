@@ -1,0 +1,64 @@
+name: Refresh UF dining menus
+
+on:
+  schedule:
+    - cron: '17 5,11 * * *'
+      timezone: America/New_York
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/refresh-menus.yml'
+      - 'scripts/sync_menus.py'
+  pull_request:
+    paths:
+      - '.github/workflows/refresh-menus.yml'
+      - 'scripts/sync_menus.py'
+
+permissions:
+  contents: read
+
+jobs:
+  check-feed:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the live UF feed
+        run: |
+          python3 scripts/sync_menus.py --output "$RUNNER_TEMP/uf-menus" --days 1 \
+            --venue 62b9907ab63f1e08defdd0bb --venue 62a8c2b8a9f13a0de3af64c4
+
+  publish-menus:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: uf-dining-menu-data
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: menu-data
+          path: menu-state
+      - name: Refresh today's and tomorrow's campus menus
+        run: python3 scripts/sync_menus.py --output menu-state/data
+      - name: Publish validated menu files
+        working-directory: menu-state
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A -- data
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m 'Refresh UF dining menus'
+          git push origin HEAD:refs/heads/menu-data
