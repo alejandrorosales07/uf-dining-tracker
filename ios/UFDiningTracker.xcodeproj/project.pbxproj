@@ -191,7 +191,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
-		E89B30AA1DC30A6AD8C34610 /* Resources */ = {
+		B59250217DBC423E469F74EF /* Resources build phase */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -209,7 +209,7 @@
 			buildConfigurationList = 89FF0EAF487CBADDB9B43847 /* Target configuration list */;
 			buildPhases = (
 				CAF85B0888D78F1F83771A07 /* Sources */,
-				E89B30AA1DC30A6AD8C34610 /* Resources */,
+				B59250217DBC423E469F74EF /* Resources build phase */,
 			);
 			buildRules = ();
 			dependencies = ();
