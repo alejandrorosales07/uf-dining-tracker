@@ -1,0 +1,93 @@
+name: Build UF Dining Tracker for iOS
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Test menu parsing and food logging
+        run: swift test --package-path ios
+
+      - name: Build the iOS simulator app
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/UFDiningTracker.xcodeproj \
+            -scheme UFDiningTracker -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/uf-dining-ios" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Check the app bundle and launch on a simulator
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app"
+          python3 - "$app" <<'PY'
+          from pathlib import Path
+          import json
+          import sys
+
+          app = Path(sys.argv[1])
+          places = []
+          for filename in ("CampusDirectory.json", "AdditionalVenues.json"):
+              places += json.loads((app / filename).read_text())["locations"]
+          assert len(places) >= 65
+          assert len(places) == len({p["id"] for p in places})
+          print(f"App bundle contains {len(places)} dining locations")
+          PY
+          device=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          groups = json.load(sys.stdin)["devices"]
+          for runtime in reversed(list(groups)):
+              for device in groups[runtime]:
+                  if device.get("isAvailable") and device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          ')
+          if [[ -z "$device" ]]; then
+            echo "The runner has no available iPhone simulator runtime."
+            exit 0
+          fi
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch "$device" com.alejandrorosales.ufdining
+          sleep 3
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/UF-Dining-Tracker.png"
+
+      - name: Package the simulator build
+        run: |
+          ditto -c -k --keepParent \
+            "$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app" \
+            "$RUNNER_TEMP/UF-Dining-Tracker-Simulator.zip"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: UF-Dining-Tracker-iOS-Simulator
+          path: ${{ runner.temp }}/UF-Dining-Tracker-Simulator.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: UF-Dining-Tracker-Simulator-Screenshot
+          path: ${{ runner.temp }}/UF-Dining-Tracker.png
+          if-no-files-found: ignore
