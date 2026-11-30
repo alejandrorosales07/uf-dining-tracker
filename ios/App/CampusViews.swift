@@ -95,11 +95,17 @@ private struct VenueMenuView: View {
     @State private var search = ""
     @State private var editor: FoodDraft?
     @State private var suggestionsOnly = false
+    @Environment(\.scenePhase) private var scenePhase
 
     private var day: String { dayOffset == 0 ? model.today : model.tomorrow }
     private var canLog: Bool { day == model.today }
     private var savedDay: SavedMenu? { model.menus[day] }
-    private var menu: VenueMenu? { savedDay?.value.venues[venue.id] }
+    private var truckKey: String { model.truckKey(venue, day: day) }
+    private var directoryMenu: VenueMenu? { savedDay?.value.venues[venue.id] }
+    private var menu: VenueMenu? { directoryMenu ?? model.truckMenus[truckKey]?.value }
+    private var showingSavedMenu: Bool {
+        directoryMenu == nil ? model.truckMenus[truckKey]?.isSavedCopy == true : savedDay?.isSavedCopy == true
+    }
     private var period: MealPeriod? {
         let periods = menu?.periods ?? []
         return periods.first { $0.id == periodID } ?? periods.first { !$0.items.isEmpty } ?? periods.first
@@ -139,7 +145,8 @@ private struct VenueMenuView: View {
                 ContentUnavailableView("Closed on this date", systemImage: "clock.badge.xmark")
             } else if let menu, !menu.periods.isEmpty {
                 menuList(menu)
-            } else if model.isRefreshing, savedDay == nil, venue.kind == nil {
+            } else if model.loadingTruckMenus.contains(truckKey) ||
+                        (model.isRefreshing && savedDay == nil && venue.kind == nil) {
                 ProgressView("Checking the menu")
             } else {
                 ContentUnavailableView(
@@ -152,7 +159,13 @@ private struct VenueMenuView: View {
         .navigationTitle(venue.name)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Search this menu")
-        .refreshable { await model.refresh(force: true) }
+        .refreshable {
+            await model.refresh(force: true)
+            await model.refreshTruck(venue, day: day)
+        }
+        .task(id: scenePhase == .active ? day : "") {
+            if scenePhase == .active { await model.refreshTruck(venue, day: day) }
+        }
         .toolbar {
             if canLog {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -186,7 +199,7 @@ private struct VenueMenuView: View {
             if canLog {
                 Toggle("Suggestions for my goals", isOn: $suggestionsOnly)
             }
-            if savedDay?.isSavedCopy == true || menu.status == "stale" || period?.stale == true {
+            if showingSavedMenu || menu.status == "stale" || period?.stale == true {
                 Label("Showing a saved menu", systemImage: "arrow.clockwise.icloud")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

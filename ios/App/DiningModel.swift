@@ -6,6 +6,11 @@ struct SavedMenu {
     let isSavedCopy: Bool
 }
 
+struct SavedTruckMenu {
+    let value: VenueMenu
+    let isSavedCopy: Bool
+}
+
 private struct LocalFiles {
     let directory: URL
 
@@ -24,7 +29,8 @@ private struct LocalFiles {
         ) else { return }
         for file in files where file.pathExtension == "json" {
             let name = file.deletingPathExtension().lastPathComponent
-            if CampusDay.date(name) != nil, name < cutoff {
+            let day = String(name.prefix(10))
+            if CampusDay.date(day) != nil, day < cutoff, name == day || name.hasPrefix(day + "-truck-") {
                 try? FileManager.default.removeItem(at: file)
             }
         }
@@ -37,6 +43,8 @@ final class DiningModel: ObservableObject {
     @Published private(set) var tomorrow = CampusDay.key(offset: 1)
     @Published private(set) var locations: [CampusVenue] = []
     @Published private(set) var menus: [String: SavedMenu] = [:]
+    @Published private(set) var truckMenus: [String: SavedTruckMenu] = [:]
+    @Published private(set) var loadingTruckMenus: Set<String> = []
     @Published private(set) var log = FoodLog()
     @Published private(set) var isRefreshing = false
     @Published var saveError: String?
@@ -104,6 +112,32 @@ final class DiningModel: ObservableObject {
         var updated = log
         updated.save(entry)
         return writeDiary(updated)
+    }
+
+    func truckKey(_ venue: CampusVenue, day: String) -> String {
+        day + "-truck-" + venue.id
+    }
+
+    func refreshTruck(_ venue: CampusVenue, day: String) async {
+        guard venue.kind == .foodTruck, menus[day]?.value.venues[venue.id] == nil,
+              venue.id.count == 24, venue.id.allSatisfy(\.isHexDigit), CampusDay.date(day) != nil else { return }
+        let key = truckKey(venue, day: day)
+        guard loadingTruckMenus.insert(key).inserted else { return }
+        defer { loadingTruckMenus.remove(key) }
+
+        if truckMenus[key] == nil,
+           let bytes = try? cache?.read(key + ".json"),
+           let menu = try? MenuFeed.decodeTruckMenu(bytes, locationID: venue.id, day: day) {
+            truckMenus[key] = SavedTruckMenu(value: menu, isSavedCopy: true)
+        }
+        let result = try? await feed.truckMenu(locationID: venue.id, day: day)
+        guard !Task.isCancelled else { return }
+        if let (menu, bytes) = result, menu.hasFood || truckMenus[key]?.value.hasFood != true || menu.status == "closed" {
+            truckMenus[key] = SavedTruckMenu(value: menu, isSavedCopy: false)
+            try? cache?.write(bytes, key + ".json")
+        } else if let saved = truckMenus[key] {
+            truckMenus[key] = SavedTruckMenu(value: saved.value, isSavedCopy: true)
+        }
     }
 
     func remove(_ entry: FoodEntry) {

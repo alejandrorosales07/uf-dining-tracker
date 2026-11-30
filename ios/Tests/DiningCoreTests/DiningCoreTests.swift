@@ -35,6 +35,26 @@ final class DiningCoreTests: XCTestCase {
         XCTAssertEqual(Set(VenueDirectory.merged(feed: [live], additional: [duplicate, extra]).map(\.id)), ["a", "c"])
     }
 
+    func testFoodTruckFeedPreservesServingAndBothNumericFormats() throws {
+        let bytes = Data("""
+        {"date":"2026-12-04","locationId":"truck","menu":{"date":"2026-12-04","period":{
+         "id":"1","name":"Every Day","categories":[{"name":"Coffee","items":[{
+          "name":"Cappuccino","portion":"small","calories":140.0,"nutrients":[
+           {"name":"Total Fat","value":4.0,"valueNumeric":4.0},
+           {"name":"Protein (g)","value":"less than 1 gram","valueNumeric":"1"},
+           {"name":"Sodium (mg)","value":"-","valueNumeric":0}
+          ]}]}]}}}
+        """.utf8)
+        let menu = try MenuFeed.decodeTruckMenu(bytes, locationID: "truck", day: "2026-12-04")
+        let item = try XCTUnwrap(menu.periods.first?.items.first)
+        XCTAssertEqual(item.portion, "small")
+        XCTAssertEqual(item.nutrition.calories, 140)
+        XCTAssertEqual(item.nutrition.fat, 4)
+        XCTAssertEqual(item.qualifiers["protein"], "<1")
+        XCTAssertNil(item.nutrition.sodium)
+        XCTAssertThrowsError(try MenuFeed.decodeTruckMenu(bytes, locationID: "other", day: "2026-12-04"))
+    }
+
     func testServingChangesPersistAndKeepUnknownValues() throws {
         let id = UUID()
         func makeEntry(_ servings: Double) -> FoodEntry {
