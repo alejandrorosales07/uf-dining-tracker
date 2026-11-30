@@ -1,0 +1,19 @@
+name: Check dining menu sync
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check menu import and app syntax
+        run: |
+          python3 -m unittest discover -s tests
+          node --input-type=module --check < app.js
+          node --check service-worker.js

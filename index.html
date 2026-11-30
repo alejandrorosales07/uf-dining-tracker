@@ -10,7 +10,6 @@
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icon-192.png">
     <title>UF Dining Tracker</title>
-    <script src="menuData.js"></script>
     <style>
         * {
             margin: 0;
@@ -407,32 +406,16 @@
         }
 
         .modal {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.7);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .modal.show {
-            display: flex;
-        }
-
-        .modal-content {
-            background: white;
+            width: min(600px, calc(100% - 32px));
+            max-height: calc(100% - 32px);
+            margin: auto;
+            padding: 25px;
+            border: 0;
             border-radius: 15px;
-            padding: 30px;
-            max-width: 600px;
-            width: 100%;
-            max-height: 90vh;
-            overflow-y: auto;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal::backdrop {
+            background: rgba(0, 0, 0, 0.6);
         }
 
         .modal-header {
@@ -610,611 +593,281 @@
             outline: none;
             border-color: #0021A5;
         }
+        .menu-filters, .form-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .form-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .venue-shortcuts, .menu-footer, .tracked-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .venue-shortcuts {
+            margin-bottom: 15px;
+        }
+
+        .menu-footer {
+            justify-content: space-between;
+            border-top: 1px solid #e9ecef;
+            margin-top: 16px;
+            padding-top: 12px;
+        }
+
+        .menu-footer a {
+            color: #0021A5;
+        }
+
+        .menu-status, .form-hint, .tracker-notice {
+            font-size: 0.9rem;
+            line-height: 1.45;
+            color: #475569;
+            margin-bottom: 12px;
+        }
+
+        .menu-status[data-attention], .form-error {
+            color: #8a380b;
+        }
+
+        .form-error {
+            margin: 0 0 12px;
+        }
+
+        .menu-items {
+            max-height: 42rem;
+            overflow: auto;
+            padding: 2px;
+        }
+
+        .menu-item, .tracked-item {
+            cursor: default;
+            gap: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .menu-item:active {
+            transform: none;
+        }
+
+        .menu-item .add-btn {
+            flex: 0 0 auto;
+        }
+
+        .add-btn {
+            background: #c43113;
+        }
+
+        button:disabled {
+            cursor: default;
+            opacity: 0.6;
+        }
+
+        .tracked-actions label {
+            display: grid;
+            gap: 4px;
+            font-size: 0.8em;
+            color: #475569;
+        }
+
+        .servings-input {
+            border: 1px solid #adbac7;
+            border-radius: 5px;
+            font-size: 1rem;
+            padding: 5px;
+            width: 4.5rem;
+        }
+
+        .tracker-jump {
+            display: none;
+        }
+
+        @media (max-width: 1024px) {
+            .tracker-jump {
+                display: flex;
+                text-decoration: none;
+            }
+        }
+
+        @media (max-width: 580px) {
+            body {
+                padding: 12px;
+            }
+
+            .hall-card, .tracker-panel, .modal {
+                padding: 16px;
+            }
+
+            .menu-filters {
+                grid-template-columns: 1fr;
+            }
+
+            .menu-items {
+                max-height: 34rem;
+            }
+
+            .menu-item .add-btn {
+                padding: 9px 12px;
+            }
+        }
     </style>
 </head>
 <body>
-    <div class="container">
+    <main class="container">
         <div class="install-prompt" id="install-prompt">
-            <span>Install UF Dining Tracker as an app!</span>
-            <button class="install-btn" id="install-button">Install</button>
+            <span>Install UF Dining Tracker</span>
+            <button type="button" class="install-btn" id="install-button">Install</button>
         </div>
 
         <header>
             <h1>UF Dining Tracker</h1>
-            <p class="subtitle">Track your nutrition from Broward Dining Hall & Gator Corner</p>
+            <p class="subtitle">Browse campus menus and log your macros.</p>
         </header>
 
         <div class="action-buttons">
-            <button class="action-btn ai" onclick="openAIAssistant()">AI Meal Assistant</button>
-            <button class="action-btn history" onclick="openHistory()">View History</button>
+            <button type="button" class="action-btn" id="manual-button">Log food manually</button>
+            <button type="button" class="action-btn ai" id="suggestions-button">Meal Suggestions</button>
+            <button type="button" class="action-btn history" id="history-button">View History</button>
+            <a class="action-btn tracker-jump" href="#tracker">View Today’s Totals</a>
         </div>
 
         <div class="main-content">
-            <div class="dining-halls">
-                <div class="hall-card">
-                    <div class="hall-header">
-                        <div class="hall-name">Broward Dining Hall</div>
+            <section class="hall-card" aria-labelledby="hall-name">
+                <div class="menu-filters">
+                    <div>
+                        <label class="form-label" for="venue-select">Campus location</label>
+                        <select class="form-input" id="venue-select"></select>
                     </div>
-                    <input type="text" class="search-box" id="broward-search" placeholder="Search menu items...">
-                    <div class="meal-tabs">
-                        <button class="tab active" onclick="switchMeal('broward', 'breakfast')">Breakfast</button>
-                        <button class="tab" onclick="switchMeal('broward', 'lunch')">Lunch</button>
-                        <button class="tab" onclick="switchMeal('broward', 'dinner')">Dinner</button>
+                    <div>
+                        <label class="form-label" for="date-select">Menu date</label>
+                        <select class="form-input" id="date-select">
+                            <option value="0">Today</option>
+                            <option value="1">Tomorrow</option>
+                        </select>
                     </div>
-                    <div class="menu-items" id="broward-menu"></div>
                 </div>
-
-                <div class="hall-card">
-                    <div class="hall-header">
-                        <div class="hall-name">Gator Corner</div>
-                    </div>
-                    <input type="text" class="search-box" id="gator-search" placeholder="Search menu items...">
-                    <div class="meal-tabs">
-                        <button class="tab active" onclick="switchMeal('gator', 'breakfast')">Breakfast</button>
-                        <button class="tab" onclick="switchMeal('gator', 'lunch')">Lunch</button>
-                        <button class="tab" onclick="switchMeal('gator', 'dinner')">Dinner</button>
-                    </div>
-                    <div class="menu-items" id="gator-menu"></div>
+                <div class="venue-shortcuts" aria-label="Dining halls">
+                    <button type="button" class="tab" data-venue="62b9907ab63f1e08defdd0bb" aria-pressed="false">Broward</button>
+                    <button type="button" class="tab" data-venue="62a8c2b8a9f13a0de3af64c4" aria-pressed="false">Gator Corner</button>
                 </div>
-            </div>
+                <div class="hall-header">
+                    <h2 class="hall-name" id="hall-name">Campus menus</h2>
+                </div>
+                <p class="menu-status" id="menu-status" role="status">Loading campus menus…</p>
+                <div class="meal-tabs" id="meal-tabs" aria-label="Meal periods"></div>
+                <input type="search" class="search-box" id="menu-search" aria-label="Search this menu" placeholder="Search food or stations">
+                <div class="menu-items" id="menu-items"></div>
+                <footer class="menu-footer">
+                    <a id="source-link" href="https://dineoncampus.com/uf/whats-on-the-menu" target="_blank" rel="noopener">Official UF menu</a>
+                    <button type="button" class="tab" id="refresh-menu">Refresh menu</button>
+                </footer>
+            </section>
 
-            <div class="tracker-panel">
+            <section class="tracker-panel" id="tracker" aria-labelledby="tracker-title">
                 <div class="tracker-header">
-                    Daily Tracker
-                    <button class="edit-goals-btn" onclick="openGoalsEditor()">Edit Goals</button>
+                    <h2 id="tracker-title" style="font-size: inherit;">Daily Tracker</h2>
+                    <button type="button" class="edit-goals-btn" id="goals-button">Edit Goals</button>
                 </div>
-                
+
                 <div class="daily-goals">
                     <div class="goal-item">
-                        <div class="goal-label">
-                            <span>Calories</span>
-                            <span id="cal-progress">0 / 2000</span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="cal-bar" style="width: 0%"></div>
-                        </div>
+                        <div class="goal-label"><span>Calories</span><span id="cal-progress"></span></div>
+                        <div class="progress-bar"><div class="progress-fill" id="cal-bar"></div></div>
                     </div>
-
                     <div class="goal-item">
-                        <div class="goal-label">
-                            <span>Protein</span>
-                            <span id="protein-progress">0g / 150g</span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="protein-bar" style="width: 0%"></div>
-                        </div>
+                        <div class="goal-label"><span>Protein</span><span id="protein-progress"></span></div>
+                        <div class="progress-bar"><div class="progress-fill" id="protein-bar"></div></div>
                     </div>
-
                     <div class="goal-item">
-                        <div class="goal-label">
-                            <span>Carbs</span>
-                            <span id="carbs-progress">0g / 250g</span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="carbs-bar" style="width: 0%"></div>
-                        </div>
+                        <div class="goal-label"><span>Carbs</span><span id="carbs-progress"></span></div>
+                        <div class="progress-bar"><div class="progress-fill" id="carbs-bar"></div></div>
                     </div>
-
                     <div class="goal-item">
-                        <div class="goal-label">
-                            <span>Fat</span>
-                            <span id="fat-progress">0g / 70g</span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="fat-bar" style="width: 0%"></div>
-                        </div>
+                        <div class="goal-label"><span>Fat</span><span id="fat-progress"></span></div>
+                        <div class="progress-bar"><div class="progress-fill" id="fat-bar"></div></div>
                     </div>
                 </div>
+                <p class="tracker-notice" id="tracker-notice" role="status" hidden></p>
 
                 <div class="nutrition-details">
                     <h3 style="margin-bottom: 15px; color: #333;">Additional Nutrients</h3>
                     <div class="nutrition-grid">
-                        <div class="nutrition-item">
-                            <div class="nutrition-label">Fiber</div>
-                            <div class="nutrition-value" id="fiber-val">0g</div>
-                        </div>
-                        <div class="nutrition-item">
-                            <div class="nutrition-label">Sugar</div>
-                            <div class="nutrition-value" id="sugar-val">0g</div>
-                        </div>
-                        <div class="nutrition-item">
-                            <div class="nutrition-label">Sodium</div>
-                            <div class="nutrition-value" id="sodium-val">0mg</div>
-                        </div>
-                        <div class="nutrition-item">
-                            <div class="nutrition-label">Cholesterol</div>
-                            <div class="nutrition-value" id="cholesterol-val">0mg</div>
-                        </div>
+                        <div class="nutrition-item"><div class="nutrition-label">Fiber</div><div class="nutrition-value" id="fiber-val"></div></div>
+                        <div class="nutrition-item"><div class="nutrition-label">Sugar</div><div class="nutrition-value" id="sugar-val"></div></div>
+                        <div class="nutrition-item"><div class="nutrition-label">Sodium</div><div class="nutrition-value" id="sodium-val"></div></div>
+                        <div class="nutrition-item"><div class="nutrition-label">Cholesterol</div><div class="nutrition-value" id="cholesterol-val"></div></div>
                     </div>
                 </div>
 
                 <div class="tracked-items">
-                    <h3 style="margin-bottom: 15px; color: #333;">Today's Meals</h3>
+                    <h3 style="margin-bottom: 15px; color: #333;">Today’s Meals</h3>
                     <div id="tracked-list"></div>
                 </div>
-
-                <button class="clear-all-btn" onclick="clearAll()">Clear All</button>
-            </div>
+                <button type="button" class="clear-all-btn" id="clear-button">Clear Today’s Meals</button>
+            </section>
         </div>
-    </div>
+    </main>
 
-    <div class="modal" id="ai-modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <div class="modal-title">AI Meal Assistant</div>
-                <button class="close-btn" onclick="closeModal('ai-modal')">&times;</button>
-            </div>
-            <div class="ai-section">
-                <div id="ai-recommendations"></div>
-            </div>
+    <dialog class="modal" id="suggestions-dialog" aria-labelledby="suggestions-title">
+        <div class="modal-header">
+            <h2 class="modal-title" id="suggestions-title">Meal Suggestions</h2>
+            <button type="button" class="close-btn" data-close aria-label="Close">&times;</button>
         </div>
-    </div>
+        <div id="suggestions-list"></div>
+    </dialog>
 
-    <div class="modal" id="goals-modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <div class="modal-title">Edit Daily Goals</div>
-                <button class="close-btn" onclick="closeModal('goals-modal')">&times;</button>
-            </div>
-            <form onsubmit="saveGoals(event)">
-                <div class="form-group">
-                    <label class="form-label">Daily Calorie Goal</label>
-                    <input type="number" class="form-input" id="goal-calories" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Protein Goal (g)</label>
-                    <input type="number" class="form-input" id="goal-protein" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Carbs Goal (g)</label>
-                    <input type="number" class="form-input" id="goal-carbs" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Fat Goal (g)</label>
-                    <input type="number" class="form-input" id="goal-fat" required>
-                </div>
-                <button type="submit" class="submit-btn">Save Goals</button>
-            </form>
+    <dialog class="modal" id="goals-dialog" aria-labelledby="goals-title">
+        <div class="modal-header">
+            <h2 class="modal-title" id="goals-title">Edit Daily Goals</h2>
+            <button type="button" class="close-btn" data-close aria-label="Close">&times;</button>
         </div>
-    </div>
-
-    <div class="modal" id="history-modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <div class="modal-title">Nutrition History</div>
-                <button class="close-btn" onclick="closeModal('history-modal')">&times;</button>
+        <form id="goals-form">
+            <div class="form-grid">
+                <label class="form-label">Calories<input type="number" class="form-input" name="calories" min="1" required></label>
+                <label class="form-label">Protein (g)<input type="number" class="form-input" name="protein" min="0" required></label>
+                <label class="form-label">Carbs (g)<input type="number" class="form-input" name="carbs" min="0" required></label>
+                <label class="form-label">Fat (g)<input type="number" class="form-input" name="fat" min="0" required></label>
             </div>
-            <div class="history-list" id="history-list"></div>
+            <button type="submit" class="submit-btn">Save Goals</button>
+        </form>
+    </dialog>
+
+    <dialog class="modal" id="manual-dialog" aria-labelledby="manual-title">
+        <div class="modal-header">
+            <h2 class="modal-title" id="manual-title">Log Food Manually</h2>
+            <button type="button" class="close-btn" data-close aria-label="Close">&times;</button>
         </div>
-    </div>
-
-    <script>
-        let deferredPrompt;
-        const installPrompt = document.getElementById('install-prompt');
-        const installButton = document.getElementById('install-button');
-
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            installPrompt.classList.add('show');
-        });
-
-        installButton.addEventListener('click', async () => {
-            if (deferredPrompt) {
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                deferredPrompt = null;
-                installPrompt.classList.remove('show');
-            }
-        });
-
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('service-worker.js')
-                    .then(reg => console.log('Service Worker registered'))
-                    .catch(err => console.log('Service Worker registration failed'));
-            });
-        }
-
-
-let currentMeals = { broward: 'breakfast', gator: 'breakfast' };
-let trackedItems = [];
-let dailyGoals = { calories: 2000, protein: 150, carbs: 250, fat: 70 };
-let recommendedItems = [];
-let dailyHistory = [];
-let menuDataStructured = {};
-
-function init() {
-    loadMenuData();
-    loadGoals();
-    loadHistory();
-    renderMenu('broward');
-    renderMenu('gator');
-    setupSearchListeners();
-    updateTracker();
-}
-
-function loadMenuData() {
-    // Restructure the flat menuData into nested structure
-    if (typeof menuData !== 'undefined') {
-        menuDataStructured = {
-            broward: {
-                breakfast: menuData.broward_breakfast || [],
-                lunch: menuData.broward_lunch || [],
-                dinner: menuData.broward_dinner || []
-            },
-            gator: {
-                breakfast: menuData.gator_corner_breakfast || [],
-                lunch: menuData.gator_corner_lunch || [],
-                dinner: menuData.gator_corner_dinner || []
-            }
-        };
-        console.log('Menu data loaded:', menuDataStructured);
-    } else {
-        console.error('menuData not found! Make sure menuData.js is loaded.');
-    }
-}
-        function loadGoals() {
-            const saved = localStorage.getItem('dailyGoals');
-            if (saved) {
-                dailyGoals = JSON.parse(saved);
-            }
-        }
-
-        function loadHistory() {
-            const saved = localStorage.getItem('nutritionHistory');
-            if (saved) {
-                dailyHistory = JSON.parse(saved);
-            }
-        }
-
-        function saveHistory() {
-            const today = new Date().toISOString().split('T')[0];
-            const totals = calculateTotals();
-            
-            const existingIndex = dailyHistory.findIndex(h => h.date === today);
-            const historyEntry = { date: today, ...totals, items: trackedItems.length };
-
-            if (existingIndex >= 0) {
-                dailyHistory[existingIndex] = historyEntry;
-            } else {
-                dailyHistory.unshift(historyEntry);
-            }
-
-            dailyHistory = dailyHistory.slice(0, 30);
-            localStorage.setItem('nutritionHistory', JSON.stringify(dailyHistory));
-        }
-
-        function setupSearchListeners() {
-            document.getElementById('broward-search').addEventListener('input', (e) => {
-                renderMenu('broward', e.target.value.toLowerCase());
-            });
-            document.getElementById('gator-search').addEventListener('input', (e) => {
-                renderMenu('gator', e.target.value.toLowerCase());
-            });
-        }
-
-        function switchMeal(hall, meal) {
-            currentMeals[hall] = meal;
-            const card = document.getElementById(`${hall}-menu`).closest('.hall-card');
-            const tabs = card.querySelectorAll('.tab');
-            tabs.forEach((tab, i) => {
-                const meals = ['breakfast', 'lunch', 'dinner'];
-                tab.classList.toggle('active', meals[i] === meal);
-            });
-            renderMenu(hall);
-        }
-
-function renderMenu(hall, searchTerm = '') {
-    const meal = currentMeals[hall];
-    const items = menuDataStructured[hall]?.[meal] || [];
-    const container = document.getElementById(`${hall}-menu`);
-    
-    console.log(`Rendering ${hall} ${meal}:`, items.length, 'items');
-    
-    if (items.length === 0) {
-        container.innerHTML = '<div class="empty-state">No menu items available</div>';
-        return;
-    }
-    
-    const filteredItems = items.filter(item => item.name.toLowerCase().includes(searchTerm));
-    
-    if (filteredItems.length === 0) {
-        container.innerHTML = '<div class="empty-state">No items found</div>';
-        return;
-    }
-    
-    container.innerHTML = filteredItems.map(item => {
-        const isRecommended = recommendedItems.some(r => r.name === item.name);
-        const itemJson = JSON.stringify(item).replace(/"/g, '&quot;');
-        return `
-            <div class="menu-item ${isRecommended ? 'recommended' : ''}">
-                <div class="item-info">
-                    <div class="item-name">
-                        ${item.name}
-                        ${isRecommended ? '<span class="recommended-badge">AI Pick</span>' : ''}
-                    </div>
-                    <div class="item-stats">
-                        ${item.calories} cal | ${item.protein}g protein | ${item.carbs}g carbs | ${item.fat}g fat
-                    </div>
-                </div>
-                <button class="add-btn" onclick='addItem(${itemJson})'>Add</button>
+        <form id="manual-form">
+            <div class="form-group">
+                <label class="form-label">Food name<input type="text" class="form-input" name="food" maxlength="120" required></label>
             </div>
-        `;
-    }).join('');
-}
+            <p class="form-hint" id="manual-hint">Enter the nutrition for the amount you ate. You can leave unknown values blank.</p>
+            <div class="form-grid">
+                <label class="form-label">Calories<input type="number" class="form-input" name="calories" min="0" max="20000" step="any"></label>
+                <label class="form-label">Protein (g)<input type="number" class="form-input" name="protein" min="0" max="5000" step="any"></label>
+                <label class="form-label">Carbs (g)<input type="number" class="form-input" name="carbs" min="0" max="5000" step="any"></label>
+                <label class="form-label">Fat (g)<input type="number" class="form-input" name="fat" min="0" max="5000" step="any"></label>
+            </div>
+            <p class="form-error" id="manual-error" role="alert" hidden></p>
+            <button type="submit" class="submit-btn">Add to Today’s Meals</button>
+        </form>
+    </dialog>
 
-        function addItem(item) {
-            trackedItems.push({ ...item, id: Date.now() });
-            updateTracker();
-            saveHistory();
-        }
+    <dialog class="modal" id="history-dialog" aria-labelledby="history-title">
+        <div class="modal-header">
+            <h2 class="modal-title" id="history-title">Nutrition History</h2>
+            <button type="button" class="close-btn" data-close aria-label="Close">&times;</button>
+        </div>
+        <div class="history-list" id="history-list"></div>
+    </dialog>
 
-        function removeItem(id) {
-            trackedItems = trackedItems.filter(item => item.id !== id);
-            updateTracker();
-            saveHistory();
-        }
-
-        function clearAll() {
-            if (trackedItems.length > 0 && confirm('Clear all tracked items?')) {
-                trackedItems = [];
-                updateTracker();
-                saveHistory();
-            }
-        }
-
-        function calculateTotals() {
-            return trackedItems.reduce((acc, item) => ({
-                calories: acc.calories + (item.calories || 0),
-                protein: acc.protein + (item.protein || 0),
-                carbs: acc.carbs + (item.carbs || 0),
-                fat: acc.fat + (item.fat || 0),
-                fiber: acc.fiber + (item.fiber || 0),
-                sugar: acc.sugar + (item.sugar || 0),
-                sodium: acc.sodium + (item.sodium || 0),
-                cholesterol: acc.cholesterol + (item.cholesterol || 0)
-            }), { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, sodium: 0, cholesterol: 0 });
-        }
-
-        function updateTracker() {
-            const totals = calculateTotals();
-
-            updateProgressBar('cal', totals.calories, dailyGoals.calories, 'kcal');
-            updateProgressBar('protein', totals.protein, dailyGoals.protein, 'g');
-            updateProgressBar('carbs', totals.carbs, dailyGoals.carbs, 'g');
-            updateProgressBar('fat', totals.fat, dailyGoals.fat, 'g');
-
-            document.getElementById('fiber-val').textContent = `${Math.round(totals.fiber)}g`;
-            document.getElementById('sugar-val').textContent = `${Math.round(totals.sugar)}g`;
-            document.getElementById('sodium-val').textContent = `${Math.round(totals.sodium)}mg`;
-            document.getElementById('cholesterol-val').textContent = `${Math.round(totals.cholesterol)}mg`;
-
-            const trackedList = document.getElementById('tracked-list');
-            if (trackedItems.length === 0) {
-                trackedList.innerHTML = '<div class="empty-state">No items tracked yet</div>';
-            } else {
-                trackedList.innerHTML = trackedItems.map(item => `
-                    <div class="tracked-item">
-                        <div>
-                            <div class="tracked-item-name">${item.name}</div>
-                            <div class="tracked-item-stats">${item.calories} cal</div>
-                        </div>
-                        <button class="remove-btn" onclick="removeItem(${item.id})">Remove</button>
-                    </div>
-                `).join('');
-            }
-        }
-
-        function updateProgressBar(id, current, goal, unit) {
-            const percentage = Math.min((current / goal) * 100, 100);
-            const bar = document.getElementById(`${id}-bar`);
-            const progress = document.getElementById(`${id}-progress`);
-            
-            bar.style.width = `${percentage}%`;
-            progress.textContent = `${Math.round(current)}${unit} / ${goal}${unit}`;
-            
-            if (current > goal) {
-                bar.classList.add('over');
-            } else {
-                bar.classList.remove('over');
-            }
-            
-            if (percentage > 0) {
-                bar.textContent = `${Math.round(percentage)}%`;
-            } else {
-                bar.textContent = '';
-            }
-        }
-
-        function openAIAssistant() {
-            const totals = calculateTotals();
-            const remaining = {
-                calories: dailyGoals.calories - totals.calories,
-                protein: dailyGoals.protein - totals.protein,
-                carbs: dailyGoals.carbs - totals.carbs,
-                fat: dailyGoals.fat - totals.fat
-            };
-
-const allItems = [
-    ...menuDataStructured.broward[currentMeals.broward].map(i => ({...i, hall: 'Broward', meal: currentMeals.broward})),
-    ...menuDataStructured.gator[currentMeals.gator].map(i => ({...i, hall: 'Gator Corner', meal: currentMeals.gator}))
-];
-
-            recommendedItems = getRecommendations(remaining, allItems);
-
-            const aiContent = document.getElementById('ai-recommendations');
-            
-            if (remaining.calories <= 0) {
-                aiContent.innerHTML = `
-                    <div class="ai-message assistant">
-                        <strong>Goal Status:</strong>
-                        <p>You've already met your calorie goal for today! Great job staying on track.</p>
-                        <p>Current totals: ${Math.round(totals.calories)} calories, ${Math.round(totals.protein)}g protein, ${Math.round(totals.carbs)}g carbs, ${Math.round(totals.fat)}g fat</p>
-                    </div>
-                `;
-            } else {
-                aiContent.innerHTML = `
-                    <div class="ai-message assistant">
-                        <strong>Remaining Goals:</strong>
-                        <p>Calories: ${Math.round(remaining.calories)} cal | Protein: ${Math.round(remaining.protein)}g | Carbs: ${Math.round(remaining.carbs)}g | Fat: ${Math.round(remaining.fat)}g</p>
-                    </div>
-                    <div class="ai-message assistant">
-                        <strong>AI Recommendations:</strong>
-                        <p>Based on your remaining macros, here are my top picks:</p>
-                        ${recommendedItems.map((item, idx) => `
-                            <div class="recommendation-item">
-                                <strong>${idx + 1}. ${item.name}</strong> (${item.hall} - ${item.meal})
-                                <div style="font-size: 0.9em; color: #666; margin-top: 5px;">
-                                    ${item.calories} cal | ${item.protein}g protein | ${item.carbs}g carbs | ${item.fat}g fat
-                                </div>
-                                <div style="font-size: 0.85em; color: #667eea; margin-top: 5px;">
-                                    ${item.reason}
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                `;
-            }
-
-            renderMenu('broward');
-            renderMenu('gator');
-            document.getElementById('ai-modal').classList.add('show');
-        }
-
-        function getRecommendations(remaining, items) {
-            const scored = items.map(item => {
-                let score = 0;
-                let reasons = [];
-
-                if (item.calories > 0 && item.calories <= remaining.calories) {
-                    const calRatio = item.calories / remaining.calories;
-                    score += (1 - Math.abs(0.5 - calRatio)) * 30;
-                }
-
-                if (remaining.protein > 10 && item.protein >= 20) {
-                    score += 25;
-                    reasons.push('High protein');
-                }
-
-                const proteinRatio = remaining.protein > 0 ? item.protein / remaining.protein : 0;
-                if (proteinRatio > 0.2 && proteinRatio < 0.8) {
-                    score += 20;
-                }
-
-                const carbRatio = remaining.carbs > 0 ? item.carbs / remaining.carbs : 0;
-                if (carbRatio > 0.2 && carbRatio < 0.8) {
-                    score += 15;
-                }
-
-                const fatRatio = remaining.fat > 0 ? item.fat / remaining.fat : 0;
-                if (fatRatio > 0.2 && fatRatio < 0.8) {
-                    score += 15;
-                }
-
-                if (item.fiber >= 5) {
-                    score += 10;
-                    reasons.push('Good fiber source');
-                }
-
-                if (item.sodium < 600) {
-                    score += 5;
-                }
-
-                const macroBalance = Math.abs(proteinRatio - 0.4) + Math.abs(carbRatio - 0.4) + Math.abs(fatRatio - 0.4);
-                if (macroBalance < 0.5) {
-                    reasons.push('Well-balanced macros');
-                    score += 15;
-                }
-
-                if (reasons.length === 0) {
-                    reasons.push('Fits within your remaining calories');
-                }
-
-                return { ...item, score, reason: reasons.join(', ') };
-            });
-
-            return scored.sort((a, b) => b.score - a.score).slice(0, 5);
-        }
-
-        function openGoalsEditor() {
-            document.getElementById('goal-calories').value = dailyGoals.calories;
-            document.getElementById('goal-protein').value = dailyGoals.protein;
-            document.getElementById('goal-carbs').value = dailyGoals.carbs;
-            document.getElementById('goal-fat').value = dailyGoals.fat;
-            document.getElementById('goals-modal').classList.add('show');
-        }
-
-        function saveGoals(event) {
-            event.preventDefault();
-            dailyGoals = {
-                calories: parseInt(document.getElementById('goal-calories').value),
-                protein: parseInt(document.getElementById('goal-protein').value),
-                carbs: parseInt(document.getElementById('goal-carbs').value),
-                fat: parseInt(document.getElementById('goal-fat').value)
-            };
-            localStorage.setItem('dailyGoals', JSON.stringify(dailyGoals));
-            updateTracker();
-            closeModal('goals-modal');
-        }
-
-        function openHistory() {
-            const historyList = document.getElementById('history-list');
-            
-            if (dailyHistory.length === 0) {
-                historyList.innerHTML = '<div class="empty-state">No history yet. Start tracking to see your progress!</div>';
-            } else {
-                historyList.innerHTML = dailyHistory.map(day => `
-                    <div class="history-item">
-                        <div class="history-date">${formatDate(day.date)}</div>
-                        <div class="history-stats">
-                            <div>${Math.round(day.calories)} calories</div>
-                            <div>${Math.round(day.protein)}g protein</div>
-                            <div>${Math.round(day.carbs)}g carbs</div>
-                            <div>${Math.round(day.fat)}g fat</div>
-                            <div>${day.items} items</div>
-                        </div>
-                    </div>
-                `).join('');
-            }
-            
-            document.getElementById('history-modal').classList.add('show');
-        }
-
-        function formatDate(dateStr) {
-            const date = new Date(dateStr);
-            const today = new Date();
-            const yesterday = new Date(today);
-            yesterday.setDate(yesterday.getDate() - 1);
-
-            if (date.toDateString() === today.toDateString()) {
-                return 'Today';
-            } else if (date.toDateString() === yesterday.toDateString()) {
-                return 'Yesterday';
-            } else {
-                return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-            }
-        }
-
-        function closeModal(modalId) {
-            document.getElementById(modalId).classList.remove('show');
-            if (modalId === 'ai-modal') {
-                recommendedItems = [];
-                renderMenu('broward');
-                renderMenu('gator');
-            }
-        }
-
-        window.onclick = function(event) {
-            if (event.target.classList.contains('modal')) {
-                event.target.classList.remove('show');
-            }
-        }
-
-document.addEventListener('DOMContentLoaded', function() {
-    init();
-});
-    </script>
+    <script type="module" src="./app.js"></script>
 </body>
 </html>
-
