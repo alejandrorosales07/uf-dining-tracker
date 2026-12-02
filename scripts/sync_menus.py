@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 
 
 BASE_URL = "https://apiv4.dineoncampus.com"
+BROWARD_MENU_URL = "https://api.dineoncampus.com"
+BROWARD_ID = "62b9907ab63f1e08defdd0bb"
 SITE_ID = "62312845a9f13a1011b4dd3a"
 SITE_TZ = ZoneInfo("America/New_York")
 USER_AGENT = "UF-Dining-Tracker/1.0 (+https://github.com/alejandrorosales07/uf-dining-tracker)"
@@ -34,8 +36,8 @@ NUTRIENT_FIELDS = {
 }
 
 
-def get_json(path, **params):
-    url = BASE_URL + path
+def get_json(path, *, base_url=BASE_URL, **params):
+    url = base_url + path
     if params:
         url += "?" + urlencode(params)
     request = Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
@@ -105,16 +107,17 @@ def normalize_item(item, station):
         field = NUTRIENT_FIELDS.get(label)
         if not field:
             continue
-        raw = clean_text(nutrient.get("value"))
-        number = positive_number(raw)
+        value = nutrient.get("value")
+        raw = clean_text(value)
+        number = positive_number(value)
         bound = re.fullmatch(r"(?:<\s*|less than\s+)([\d.]+)(?:\s+\w+)?", raw, re.I)
         lower = re.fullmatch(r"([\d.]+)\+", raw)
         if bound or lower:
             number = positive_number((bound or lower).group(1))
             if number is not None:
                 qualifiers[field] = f"<{number}" if bound else f"{number}+"
-        elif number is None and raw not in {"-", "–", "—", "N/A"}:
-            number = positive_number(nutrient.get("valueNumeric"))
+        elif number is None and raw.upper() not in {"-", "–", "—", "N/A"}:
+            number = positive_number(nutrient.get("valueNumeric", nutrient.get("value_numeric")))
         if number is not None:
             nutrients[field] = number
     if nutrients["calories"] is None:
@@ -174,13 +177,50 @@ def require_menu_date(data, requested):
         raise ValueError(f"Expected menu for {requested}, got {data.get('date')!r}")
 
 
+def get_broward_menu(day, period_id=None):
+    """Translate the public Broward feed into the importer's dated menu format."""
+    path = f"/v1/location/{BROWARD_ID}/periods"
+    if period_id is not None:
+        path += "/" + quote(period_id, safe="")
+    data = get_json(path, base_url=BROWARD_MENU_URL, platform=0, date=day)
+    if data.get("status") != "success":
+        raise ValueError("Broward's menu feed did not report success")
+    menu = data.get("menu")
+    if period_id is None and data.get("closed") is True and menu is None:
+        return {"date": day, "closed": True}
+    if not isinstance(menu, dict):
+        raise ValueError("Broward's menu feed did not include a dated menu")
+    require_menu_date(menu, day)
+    period = menu.get("periods")
+    if period is not None and not isinstance(period, dict):
+        raise ValueError("Broward's menu feed returned an invalid meal")
+    selected = {"date": day, "period": period}
+    if period_id is not None:
+        return selected
+    return {"date": day, "periods": data.get("periods"), "menu": selected, "closed": data.get("closed")}
+
+
+def broward_repeated_items(items):
+    """Catch the short list that the newer feed repeated across many Broward stations."""
+    if len(items) < 24:
+        return False
+    names = {clean_text(item.get("name")).casefold() for item in items}
+    stations = {clean_text(item.get("station")).casefold() for item in items if item.get("station")}
+    return len(names) <= 5 and len(stations) >= 4
+
+
 def fetch_menu(location, day, previous, hours, checked_at):
     day_string = day.isoformat()
     if hours.get("closed"):
         return {"status": "closed", "checkedAt": checked_at, "periods": []}, []
+    broward = location["id"] == BROWARD_ID
+    if broward:
+        previous = {**previous, "periods": [
+            period for period in previous.get("periods", []) if not broward_repeated_items(period.get("items", []))
+        ]}
     base = f"/locations/{quote(location['id'], safe='')}"
     try:
-        data = get_json(f"{base}/periods/", date=day_string)
+        data = get_broward_menu(day_string) if broward else get_json(f"{base}/periods/", date=day_string)
         require_menu_date(data, day_string)
         if data.get("closed") is True:
             return {"status": "closed", "checkedAt": checked_at, "periods": []}, []
@@ -191,27 +231,33 @@ def fetch_menu(location, day, previous, hours, checked_at):
         return {**previous, **hours, "status": "stale" if previous.get("periods") else "unavailable"}, [str(error)]
 
     old_periods = {period["id"]: period for period in previous.get("periods", [])}
+    old_broward_periods = {clean_text(period.get("name")).casefold(): period for period in old_periods.values()} if broward else {}
     default_menu = data.get("menu") or {}
     periods, errors = [], []
     for entry in period_list:
         period_id = str(entry.get("id") or "")
         if not period_id:
             continue
+        period_name = clean_text(entry.get("name"))
         try:
             period = default_menu.get("period") or {}
             if default_menu.get("date") != day_string or str(period.get("id")) != period_id:
-                menu = get_json(f"{base}/menu", date=day_string, period=period_id)
+                menu = (get_broward_menu(day_string, period_id) if broward else
+                        get_json(f"{base}/menu", date=day_string, period=period_id))
                 require_menu_date(menu, day_string)
                 period = menu.get("period") or {}
                 if str(period.get("id")) != period_id:
                     raise ValueError("Response has the wrong meal period")
             items = read_period(period)
-            periods.append({"id": period_id, "name": clean_text(entry.get("name")), "items": items})
+            if broward and broward_repeated_items(items):
+                raise ValueError("Broward's feed repeated the same short menu across stations")
+            periods.append({"id": period_id, "name": period_name, "items": items})
         except (OSError, ValueError) as error:
-            if period_id in old_periods:
-                periods.append({**old_periods[period_id], "stale": True})
+            old = old_periods.get(period_id) or old_broward_periods.get(period_name.casefold())
+            if old:
+                periods.append({**old, "id": period_id, "stale": True})
             else:
-                periods.append({"id": period_id, "name": clean_text(entry.get("name")), "items": [], "unavailable": True})
+                periods.append({"id": period_id, "name": period_name, "items": [], "unavailable": True})
             errors.append(f"{entry.get('name')}: {error}")
 
     status = "partial" if errors else ("ready" if any(period["items"] for period in periods) else "unpublished")

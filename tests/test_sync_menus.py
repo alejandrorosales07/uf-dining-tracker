@@ -69,3 +69,63 @@ class SyncMenusTests(unittest.TestCase):
         menu, _ = sync_menus.fetch_menu(self.location, self.day, {}, hours, self.checked_at)
         self.assertEqual(menu["status"], "closed")
         get_json.assert_not_called()
+
+    @patch.object(sync_menus, "get_json")
+    def test_broward_uses_dated_public_feed_with_lunch_nutrition(self, get_json):
+        day = self.day.isoformat()
+        get_json.side_effect = [
+            {
+                "status": "success", "closed": False,
+                "periods": [{"id": "am", "name": "Breakfast"}, {"id": "pm", "name": "Lunch"}],
+                "menu": {"date": day, "periods": {
+                    "id": "am", "categories": [{"name": "Grill", "items": [{"name": "Eggs"}]}],
+                }},
+            },
+            {
+                "status": "success",
+                "menu": {"date": day, "periods": {
+                    "id": "pm",
+                    "categories": [{"name": "Carved & Crafted", "items": [{
+                        "name": "Roast Chicken", "portion": "4 oz", "calories": "210",
+                        "nutrients": [{"name": "Protein (g)", "value_numeric": "30"}],
+                    }]}],
+                }},
+            },
+        ]
+        menu, errors = sync_menus.fetch_menu({"id": sync_menus.BROWARD_ID}, self.day, {}, {}, self.checked_at)
+        self.assertEqual(errors, [])
+        self.assertEqual(menu["status"], "ready")
+        lunch = menu["periods"][1]["items"][0]
+        self.assertEqual((lunch["name"], lunch["portion"], lunch["calories"], lunch["protein"]),
+                         ("Roast Chicken", "4 oz", 210, 30))
+        get_json.assert_called_with(f"/v1/location/{sync_menus.BROWARD_ID}/periods/pm",
+                                    base_url=sync_menus.BROWARD_MENU_URL, platform=0, date=day)
+
+    @patch.object(sync_menus, "get_json")
+    def test_broward_preserves_valid_same_day_lunch_when_period_id_changes(self, get_json):
+        day = self.day.isoformat()
+        get_json.side_effect = [
+            {
+                "status": "success",
+                "periods": [{"id": "new-lunch", "name": "Lunch"}],
+                "menu": {"date": day, "periods": {}},
+            },
+            {"status": "success", "menu": {"date": "2026-11-29", "periods": {"id": "new-lunch"}}},
+        ]
+        previous = {"periods": [{"id": "old-lunch", "name": "Lunch", "items": [{"name": "Rice"}]}]}
+        menu, errors = sync_menus.fetch_menu({"id": sync_menus.BROWARD_ID}, self.day, previous, {}, self.checked_at)
+        self.assertEqual(menu["status"], "partial")
+        self.assertEqual(menu["periods"], [{
+            "id": "new-lunch", "name": "Lunch", "items": [{"name": "Rice"}], "stale": True
+        }])
+        self.assertIn("Expected menu", errors[0])
+
+    @patch.object(sync_menus, "get_json", side_effect=TimeoutError("timeout"))
+    def test_broward_does_not_keep_the_repeated_placeholder_snapshot(self, get_json):
+        items = [{"name": f"Dish {dish}", "station": f"Station {station}"}
+                 for station in range(6) for dish in range(5)]
+        previous = {"periods": [{"id": "lunch", "name": "Lunch", "items": items}]}
+        menu, errors = sync_menus.fetch_menu({"id": sync_menus.BROWARD_ID}, self.day, previous, {}, self.checked_at)
+        self.assertEqual(menu["status"], "unavailable")
+        self.assertEqual(menu["periods"], [])
+        self.assertEqual(errors, ["timeout"])
