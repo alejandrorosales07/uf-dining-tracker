@@ -16,7 +16,8 @@ final class DiningCoreTests: XCTestCase {
         let bytes = Data("""
         {"date":"2026-11-30","venues":{"broward":{"status":"ready","periods":[
           {"id":"1","name":"Lunch","items":[{"name":"Rice","station":"Entrées",
-            "portion":"1 cup","calories":104,"protein":null,"carbs":20,"qualifiers":{"fat":"<1"},"fat":1}]}
+            "portion":"1 cup","calories":104,"protein":null,"carbs":20,"qualifiers":{"fat":"<1"},"fat":1},
+            {"name":"Burrito","portion":"1 burrito","calories":null,"qualifiers":{"calories":"740–1010"}}]}
         ]},"unavailable":{"status":"unavailable"}}}
         """.utf8)
         let menu = try MenuFeed.decodeMenu(bytes, for: "2026-11-30")
@@ -24,6 +25,9 @@ final class DiningCoreTests: XCTestCase {
         XCTAssertEqual(row.nutrition.calories, 104)
         XCTAssertNil(row.nutrition.protein)
         XCTAssertEqual(row.qualifiers["fat"], "<1")
+        let range = try XCTUnwrap(menu.venues["broward"]?.periods.first?.items.last)
+        XCTAssertNil(range.nutrition.calories)
+        XCTAssertEqual(range.qualifiers["calories"], "740–1010")
         XCTAssertEqual(menu.venues["unavailable"]?.periods.count, 0)
         XCTAssertThrowsError(try MenuFeed.decodeMenu(bytes, for: "2026-12-01"))
     }
@@ -71,6 +75,20 @@ final class DiningCoreTests: XCTestCase {
         XCTAssertEqual(Nutrition.total(entries).sodium, 525)
         XCTAssertNil(Nutrition.total(entries).protein)
         XCTAssertEqual(saved.entries(for: "2026-12-01").count, 0)
+    }
+
+    func testFoodTruckKeepsExplicitZeroAndLeavesMissingCaloriesBlank() throws {
+        let bytes = Data("""
+        {"date":"2026-12-04","locationId":"truck","menu":{"date":"2026-12-04","period":{
+         "id":"1","name":"Every Day","categories":[{"items":[
+          {"name":"Beignets","calories":0,"nutrients":[{"name":"Calories","value":""}]},
+          {"name":"Water","calories":0,"nutrients":[{"name":"Calories","value":"0"}]}
+         ]}]}}}
+        """.utf8)
+        let menu = try MenuFeed.decodeTruckMenu(bytes, locationID: "truck", day: "2026-12-04")
+        let items = try XCTUnwrap(menu.periods.first?.items)
+        XCTAssertNil(items[0].nutrition.calories)
+        XCTAssertEqual(items[1].nutrition.calories, 0)
     }
 
     func testLocalizedFoodEntryRejectsInvalidInputs() {

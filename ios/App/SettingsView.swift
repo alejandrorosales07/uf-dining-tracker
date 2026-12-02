@@ -179,6 +179,9 @@ private struct PrivacyView: View {
                 Text("UF Dining Tracker is independently developed. Menus, hours, and nutrition may change during service.")
             }
             Section("Contact") {
+                if let url = URL(string: "https://github.com/alejandrorosales07/uf-dining-tracker/blob/99a76c4027c7492894c9b1488488a2553b78586a/ios/PRIVACY.md") {
+                    Link("Privacy policy", destination: url)
+                }
                 if let url = URL(string: "https://github.com/alejandrorosales07/uf-dining-tracker/issues") {
                     Link("Project issues", destination: url)
                 }

@@ -236,14 +236,10 @@ func formatAmount(_ number: Double) -> String {
     number.formatted(.number.precision(.fractionLength(0...2)))
 }
 
-func nutrientAmount(_ nutrient: Nutrient, value: Double, qualifiers: [String: String]) -> String {
-    qualifiers[nutrient.rawValue] ?? formatAmount(value)
-}
-
 func nutritionLine(_ nutrition: Nutrition, qualifiers: [String: String] = [:]) -> String {
     let values = Nutrient.macros.compactMap { nutrient -> String? in
-        guard let value = nutrition[nutrient] else { return nil }
-        let text = "\(nutrientAmount(nutrient, value: value, qualifiers: qualifiers)) \(nutrient.unit)"
+        guard let amount = qualifiers[nutrient.rawValue] ?? nutrition[nutrient].map(formatAmount) else { return nil }
+        let text = "\(amount) \(nutrient.unit)"
         return nutrient == .calories ? text : text + " " + nutrient.title.lowercased()
     }
     return values.isEmpty ? (nutrition.hasValues ? "Additional nutrients logged" : "Nutrition unavailable")

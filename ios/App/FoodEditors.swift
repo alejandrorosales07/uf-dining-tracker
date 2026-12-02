@@ -228,8 +228,10 @@ struct FoodEditor: View {
     }
 
     private func amountField(_ field: Nutrient) -> some View {
-        LabeledContent("\(field.title) (\(field.unit))") {
-            TextField(field.title, text: Binding(get: { values[field] ?? "" }, set: { values[field] = $0 }), prompt: Text("—"))
+        let publishedRange = draft.nutrition[field] == nil ? draft.qualifiers[field.rawValue] : nil
+        return LabeledContent("\(field.title) (\(field.unit))") {
+            TextField(field.title, text: Binding(get: { values[field] ?? "" }, set: { values[field] = $0 }),
+                      prompt: Text(publishedRange ?? "—"))
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .keyboardType(.decimalPad)
@@ -240,8 +242,8 @@ struct FoodEditor: View {
 
     private func qualifiers(_ nutrition: Nutrition) -> [String: String] {
         draft.qualifiers.filter { field, _ in
-            guard let nutrient = Nutrient(rawValue: field) else { return false }
-            return nutrition[nutrient] == draft.nutrition[nutrient]
+            guard let nutrient = Nutrient(rawValue: field), let amount = nutrition[nutrient] else { return false }
+            return amount == draft.nutrition[nutrient]
         }
     }
 }

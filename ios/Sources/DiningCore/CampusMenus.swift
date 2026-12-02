@@ -293,7 +293,7 @@ private struct TruckItem: Decodable {
             nutrition[field] = value
             qualifiers[field.rawValue] = qualifier
         }
-        if nutrition.calories == nil, let calories, calories.isFinite, calories >= 0 {
+        if nutrition.calories == nil, let calories, calories.isFinite, calories > 0 {
             nutrition.calories = calories
         }
         return MenuItem(name: name, station: station, portion: portion ?? "", nutrition: nutrition, qualifiers: qualifiers)
