@@ -15,11 +15,16 @@ from zoneinfo import ZoneInfo
 
 
 BASE_URL = "https://apiv4.dineoncampus.com"
-BROWARD_MENU_URL = "https://api.dineoncampus.com"
+DATED_MENU_URL = "https://api.dineoncampus.com"
 BROWARD_ID = "62b9907ab63f1e08defdd0bb"
 SITE_ID = "62312845a9f13a1011b4dd3a"
 SITE_TZ = ZoneInfo("America/New_York")
 USER_AGENT = "UF-Dining-Tracker/1.0 (+https://github.com/alejandrorosales07/uf-dining-tracker)"
+FOOD_TRUCKS = {
+    "6ad785fa9ff1fd40b5e3b3df": "Honey Nitro – Cold Brew Coffee",
+    "6ad8b7ccf409aac38ad2e26f": "B’z Gelati",
+    "6ada14e1473230b0c4d32296": "Le Petite Beignet",
+}
 NUTRIENT_FIELDS = {
     "calories": "calories",
     "protein": "protein",
@@ -34,6 +39,7 @@ NUTRIENT_FIELDS = {
     "sodium": "sodium",
     "cholesterol": "cholesterol",
 }
+AMOUNT_PATTERN = r"(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
 
 
 def get_json(path, *, base_url=BASE_URL, **params):
@@ -83,10 +89,23 @@ def get_locations():
             }
     if not locations:
         raise ValueError("The venue directory contained no locations")
+    # The map can omit trucks that still have a published menu and a separate stop schedule.
+    for location_id, name in FOOD_TRUCKS.items():
+        locations.setdefault(location_id, {
+            "id": location_id,
+            "name": name,
+            "building": "Campus Food Trucks",
+            "sourceUrl": "https://dineoncampus.com/uf/hours-of-operation",
+            "kind": "foodTruck",
+        })
     return sorted(locations.values(), key=lambda venue: (venue["building"].casefold(), venue["name"].casefold()))
 
 
 def positive_number(value):
+    if isinstance(value, str):
+        value = value.strip().removeprefix("`")
+        if re.fullmatch(AMOUNT_PATTERN, value):
+            value = value.replace(",", "")
     try:
         result = float(value)
     except (TypeError, ValueError):
@@ -102,6 +121,7 @@ def normalize_item(item, station):
         return None
     nutrients = {field: None for field in NUTRIENT_FIELDS.values()}
     qualifiers = {}
+    calorie_label = ""
     for nutrient in item.get("nutrients") or []:
         label = re.sub(r"\s*\([^)]*\)\s*$", "", clean_text(nutrient.get("name"))).lower()
         field = NUTRIENT_FIELDS.get(label)
@@ -109,9 +129,17 @@ def normalize_item(item, station):
             continue
         value = nutrient.get("value")
         raw = clean_text(value)
+        if field == "calories":
+            calorie_label = raw
+        interval = re.fullmatch(rf"({AMOUNT_PATTERN})\s*[–-]\s*({AMOUNT_PATTERN})", raw)
+        if interval:
+            minimum, maximum = map(positive_number, interval.groups())
+            if minimum is not None and maximum is not None and minimum <= maximum:
+                qualifiers[field] = f"{minimum}–{maximum}"
+            continue
         number = positive_number(value)
-        bound = re.fullmatch(r"(?:<\s*|less than\s+)([\d.]+)(?:\s+\w+)?", raw, re.I)
-        lower = re.fullmatch(r"([\d.]+)\+", raw)
+        bound = re.fullmatch(rf"(?:<\s*|less than\s+)({AMOUNT_PATTERN})(?:\s*[a-z]+)?\+?", raw, re.I)
+        lower = re.fullmatch(rf"({AMOUNT_PATTERN})\+", raw)
         if bound or lower:
             number = positive_number((bound or lower).group(1))
             if number is not None:
@@ -120,8 +148,11 @@ def normalize_item(item, station):
             number = positive_number(nutrient.get("valueNumeric", nutrient.get("value_numeric")))
         if number is not None:
             nutrients[field] = number
-    if nutrients["calories"] is None:
-        nutrients["calories"] = positive_number(item.get("calories"))
+    if nutrients["calories"] is None and not calorie_label:
+        # A zero summary is also used on items whose calorie label was never filled in.
+        calories = positive_number(item.get("calories"))
+        if calories:
+            nutrients["calories"] = calories
 
     normalized = {"name": name, "station": station, "portion": clean_text(item.get("portion")), **nutrients}
     if qualifiers:
@@ -177,27 +208,30 @@ def require_menu_date(data, requested):
         raise ValueError(f"Expected menu for {requested}, got {data.get('date')!r}")
 
 
-def get_broward_menu(day, period_id=None):
-    """Translate the public Broward feed into the importer's dated menu format."""
-    path = f"/v1/location/{BROWARD_ID}/periods"
+def get_dated_menu(location_id, day, period_id=None):
+    """Read the public location feed with the original menu and recipe assignments."""
+    path = f"/v1/location/{quote(location_id, safe='')}/periods"
     if period_id is not None:
         path += "/" + quote(period_id, safe="")
-    data = get_json(path, base_url=BROWARD_MENU_URL, platform=0, date=day)
-    if data.get("status") != "success":
-        raise ValueError("Broward's menu feed did not report success")
-    menu = data.get("menu")
-    if period_id is None and data.get("closed") is True and menu is None:
-        return {"date": day, "closed": True}
-    if not isinstance(menu, dict):
-        raise ValueError("Broward's menu feed did not include a dated menu")
-    require_menu_date(menu, day)
-    period = menu.get("periods")
-    if period is not None and not isinstance(period, dict):
-        raise ValueError("Broward's menu feed returned an invalid meal")
-    selected = {"date": day, "period": period}
-    if period_id is not None:
-        return selected
-    return {"date": day, "periods": data.get("periods"), "menu": selected, "closed": data.get("closed")}
+    for _ in range(2):
+        data = get_json(path, base_url=DATED_MENU_URL, platform=0, date=day)
+        if data.get("status") != "success":
+            raise ValueError("The dated menu feed did not report success")
+        menu = data.get("menu")
+        if period_id is None and data.get("closed") is True and menu is None:
+            return {"date": day, "closed": True}
+        if not isinstance(menu, dict):
+            raise ValueError("The dated menu feed did not include a dated menu")
+        require_menu_date(menu, day)
+        period = menu.get("periods")
+        if period is not None and not isinstance(period, dict):
+            raise ValueError("The dated menu feed returned an invalid meal")
+        selected = {"date": day, "period": period}
+        if period_id is None:
+            return {"date": day, "periods": data.get("periods"), "menu": selected, "closed": data.get("closed")}
+        if period and str(period.get("id")) == period_id:
+            return selected
+    raise ValueError("Response has the wrong meal period")
 
 
 def broward_repeated_items(items):
@@ -218,10 +252,8 @@ def fetch_menu(location, day, previous, hours, checked_at):
         previous = {**previous, "periods": [
             period for period in previous.get("periods", []) if not broward_repeated_items(period.get("items", []))
         ]}
-    base = f"/locations/{quote(location['id'], safe='')}"
     try:
-        data = get_broward_menu(day_string) if broward else get_json(f"{base}/periods/", date=day_string)
-        require_menu_date(data, day_string)
+        data = get_dated_menu(location["id"], day_string)
         if data.get("closed") is True:
             return {"status": "closed", "checkedAt": checked_at, "periods": []}, []
         period_list = data.get("periods")
@@ -242,12 +274,7 @@ def fetch_menu(location, day, previous, hours, checked_at):
         try:
             period = default_menu.get("period") or {}
             if default_menu.get("date") != day_string or str(period.get("id")) != period_id:
-                menu = (get_broward_menu(day_string, period_id) if broward else
-                        get_json(f"{base}/menu", date=day_string, period=period_id))
-                require_menu_date(menu, day_string)
-                period = menu.get("period") or {}
-                if str(period.get("id")) != period_id:
-                    raise ValueError("Response has the wrong meal period")
+                period = get_dated_menu(location["id"], day_string, period_id)["period"]
             items = read_period(period)
             if broward and broward_repeated_items(items):
                 raise ValueError("Broward's feed repeated the same short menu across stations")
