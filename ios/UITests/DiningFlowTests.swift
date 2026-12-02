@@ -57,6 +57,7 @@ final class DiningFlowTests: XCTestCase {
         capture("06 Location menu", app)
         app.segmentedControls.buttons["Tomorrow"].firstMatch.tap()
         assertVisible("menu-item-0", in: app)
+        XCTAssertTrue(element("menu-item-0", in: app).label.contains("Braised Tofu Bowl"))
         XCTAssertFalse(app.buttons["Log food manually"].exists)
 
         app.terminate()
@@ -83,7 +84,7 @@ final class DiningFlowTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["calories-total"].label, "—")
 
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.staticTexts["Your data"].firstMatch.waitForExistence(timeout: 8))
+        assertVisible("export-backup", in: app)
         capture("07 Settings", app)
     }
 

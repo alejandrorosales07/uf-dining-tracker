@@ -168,20 +168,28 @@ enum MenuDay: String, CaseIterable, Identifiable {
 struct MenuDayPicker: View {
     @Binding var day: MenuDay
     let date: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Label(CampusDay.label(date), systemImage: "calendar")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(DiningStyle.secondary)
-            Picker("Menu date", selection: $day) {
-                ForEach(MenuDay.allCases) { day in
-                    Text(day.rawValue).tag(day)
-                }
+            if typeSize.isAccessibilitySize {
+                picker.pickerStyle(.menu)
+            } else {
+                picker.pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("menu-day")
         }
+    }
+
+    private var picker: some View {
+        Picker("Menu date", selection: $day) {
+            ForEach(MenuDay.allCases) { day in
+                Text(day.rawValue).tag(day)
+            }
+        }
+        .accessibilityIdentifier("menu-day")
     }
 }
 
@@ -189,6 +197,7 @@ struct DiningSearchField: View {
     let prompt: String
     let identifier: String
     @Binding var text: String
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -201,6 +210,8 @@ struct DiningSearchField: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
+                .focused($isFocused)
+                .onSubmit { isFocused = false }
                 .accessibilityIdentifier(identifier)
             if !text.isEmpty {
                 Button {

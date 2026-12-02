@@ -4,7 +4,7 @@ The SwiftUI app supports iOS and iPadOS 17 or later. The Today dashboard tracks 
 
 ## Install for testing
 
-1. Open `ios/UFDiningTracker.xcodeproj` on a Mac with Xcode.
+1. Open `ios/UFDiningTracker.xcodeproj` on a Mac with Xcode 26 or later.
 2. Pick the `UFDiningTracker` scheme and an iPhone simulator, then click Run.
 3. For a physical iPhone, select your Apple Account team under Signing & Capabilities. Connect the phone, select it as the run destination, and run the app again.
 

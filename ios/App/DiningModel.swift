@@ -117,7 +117,10 @@ final class DiningModel: ObservableObject {
         }
 
         #if DEBUG
-        if usesTestData { return }
+        if usesTestData {
+            if dayChanged { loadSimulatorMenus() }
+            return
+        }
         #endif
 
         // Retry sooner after an unsuccessful check and avoid overlapping requests.
@@ -344,9 +347,12 @@ final class DiningModel: ObservableObject {
             MenuItem(name: "Seasonal Fruit Cup", station: "Market", portion: "1 cup",
                      nutrition: Nutrition(calories: 95, protein: 1, carbs: 24, fat: 0), qualifiers: [:])
         ], stale: nil, unavailable: nil)
-        let venue = VenueMenu(status: "ready", periods: [lunch])
-        for day in [today, tomorrow] {
-            let menu = CampusMenu(date: day, venues: [hall.id: venue])
+        let tomorrowLunch = MealPeriod(id: "lunch", name: "Lunch", items: [
+            MenuItem(name: "Braised Tofu Bowl", station: "Grill", portion: "1 bowl",
+                     nutrition: Nutrition(calories: 390, protein: 19, carbs: 47, fat: 14), qualifiers: [:])
+        ], stale: nil, unavailable: nil)
+        for (day, period) in [(today, lunch), (tomorrow, tomorrowLunch)] {
+            let menu = CampusMenu(date: day, venues: [hall.id: VenueMenu(status: "ready", periods: [period])])
             menus[day] = MenuCopy(value: menu, isSavedCopy: false)
         }
         lastSuccessfulCheck = .now

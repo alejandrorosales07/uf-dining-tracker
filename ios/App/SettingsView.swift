@@ -26,6 +26,7 @@ struct SettingsView: View {
                     Button(action: prepareExport) {
                         settingsRow("Export backup", detail: "Save a copy of your food log", symbol: "square.and.arrow.up")
                     }
+                    .accessibilityIdentifier("export-backup")
                     Button { importing = true } label: {
                         settingsRow("Import backup", detail: "Add entries from a saved file", symbol: "square.and.arrow.down")
                     }

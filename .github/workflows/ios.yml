@@ -18,6 +18,8 @@ jobs:
   ios:
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,6 +32,9 @@ jobs:
         id: simulator
         run: |
           set -euo pipefail
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
           device=$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
           groups = json.load(sys.stdin)["devices"]
@@ -100,8 +105,24 @@ jobs:
               info = plistlib.loads((app / "Info.plist").read_bytes())
               assert info["CFBundleIdentifier"] == "com.alejandrorosales.ufdining"
               print(f"Verified {app} with {len(places)} dining locations and a privacy manifest")
+          release_info = plistlib.loads((Path(sys.argv[1]) / "Info.plist").read_bytes())
+          assert release_info["DTSDKName"].startswith("iphoneos26")
           PY
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/UF-Dining-Tracker-Simulator.zip"
+
+      - name: Capture the app in dark mode
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl install "$SIMULATOR_ID" "$app"
+          xcrun simctl ui "$SIMULATOR_ID" appearance dark
+          xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" com.alejandrorosales.ufdining
+          mkdir -p "$RUNNER_TEMP/uf-dining-screens"
+          sleep 3
+          xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/uf-dining-screens/Today-Dark.png"
 
       - uses: actions/upload-artifact@v6
         with:
