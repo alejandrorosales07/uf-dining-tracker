@@ -26,58 +26,82 @@ jobs:
       - name: Test menu parsing and food logging
         run: swift test --package-path ios
 
-      - name: Build the iOS simulator app
-        run: |
-          set -o pipefail
-          xcodebuild -project ios/UFDiningTracker.xcodeproj \
-            -scheme UFDiningTracker -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/uf-dining-ios" \
-            CODE_SIGNING_ALLOWED=NO build
-
-      - name: Check the app bundle and launch on a simulator
-        timeout-minutes: 7
+      - name: Select an iPhone simulator
+        id: simulator
         run: |
           set -euo pipefail
-          app="$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app"
-          python3 - "$app" <<'PY'
-          from pathlib import Path
-          import json
-          import sys
-
-          app = Path(sys.argv[1])
-          places = []
-          for filename in ("CampusDirectory.json", "AdditionalVenues.json"):
-              places += json.loads((app / filename).read_text())["locations"]
-          assert len(places) >= 65
-          assert len(places) == len({p["id"] for p in places})
-          print(f"App bundle contains {len(places)} dining locations")
-          PY
           device=$(xcrun simctl list devices available --json | python3 -c '
           import json, sys
           groups = json.load(sys.stdin)["devices"]
           for runtime in reversed(list(groups)):
-              for device in groups[runtime]:
-                  if device.get("isAvailable") and device["name"].startswith("iPhone"):
-                      print(device["udid"])
-                      sys.exit(0)
+              devices = [d for d in groups[runtime] if d.get("isAvailable") and d["name"].startswith("iPhone")]
+              if devices:
+                  device = next((d for d in devices if d["name"].endswith(" Pro")), devices[0])
+                  print(device["udid"])
+                  break
           ')
-          if [[ -z "$device" ]]; then
-            echo "The runner has no available iPhone simulator runtime."
-            exit 0
-          fi
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$app"
-          xcrun simctl launch "$device" com.alejandrorosales.ufdining
-          sleep 3
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/UF-Dining-Tracker.png"
+          test -n "$device"
+          echo "id=$device" >> "$GITHUB_OUTPUT"
 
-      - name: Package the simulator build
+      - name: Test campus search, logging and saved places on iPhone
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
         run: |
-          ditto -c -k --keepParent \
-            "$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app" \
-            "$RUNNER_TEMP/UF-Dining-Tracker-Simulator.zip"
+          set -euo pipefail
+          xcodebuild -project ios/UFDiningTracker.xcodeproj \
+            -scheme UFDiningTracker -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/uf-dining-ios" \
+            -resultBundlePath "$RUNNER_TEMP/UF-Dining-Tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO test
+
+      - name: Export simulator screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/UF-Dining-Tests.xcresult"
+          if [[ -d "$results" ]]; then
+            mkdir -p "$RUNNER_TEMP/uf-dining-screens"
+            xcrun xcresulttool export attachments --path "$results" \
+              --output-path "$RUNNER_TEMP/uf-dining-screens"
+          fi
+
+      - name: Archive the iOS release
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/UFDiningTracker.xcodeproj \
+            -scheme UFDiningTracker -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/UF-Dining-Tracker.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/uf-dining-release" \
+            CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Verify release resources and package the simulator build
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/UF-Dining-Tracker.xcarchive/Products/Applications/UFDiningTracker.app"
+          app="$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app"
+          python3 - "$release" "$app" <<'PY'
+          from pathlib import Path
+          import json
+          import plistlib
+          import sys
+
+          for name in sys.argv[1:]:
+              app = Path(name)
+              places = []
+              for filename in ("CampusDirectory.json", "AdditionalVenues.json"):
+                  places += json.loads((app / filename).read_text())["locations"]
+              assert len(places) >= 65
+              assert len(places) == len({p["id"] for p in places})
+              privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())
+              assert privacy["NSPrivacyTracking"] is False
+              info = plistlib.loads((app / "Info.plist").read_bytes())
+              assert info["CFBundleIdentifier"] == "com.alejandrorosales.ufdining"
+              print(f"Verified {app} with {len(places)} dining locations and a privacy manifest")
+          PY
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/UF-Dining-Tracker-Simulator.zip"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -88,6 +112,6 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: UF-Dining-Tracker-Simulator-Screenshot
-          path: ${{ runner.temp }}/UF-Dining-Tracker.png
+          name: UF-Dining-Tracker-iPhone-Screenshots
+          path: ${{ runner.temp }}/uf-dining-screens/
           if-no-files-found: ignore

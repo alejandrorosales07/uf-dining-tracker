@@ -53,6 +53,7 @@ struct CampusVenue: Codable, Identifiable, Equatable, Sendable {
     var detail: String?
 
     var group: String { building.isEmpty ? "Other campus locations" : building }
+    var title: String { name.components(separatedBy: " @ ").first ?? name }
 
     var officialURL: URL? {
         guard let url = URL(string: sourceUrl), url.scheme == "https", url.host != nil else { return nil }
@@ -63,7 +64,13 @@ struct CampusVenue: Codable, Identifiable, Equatable, Sendable {
         switch kind {
         case .foodTruck: return "truck.box"
         case .concessions: return "ticket"
-        default: return "fork.knife"
+        default:
+            if group == "Dining Halls" { return "tray" }
+            if name.hasPrefix("The Market") { return "basket" }
+            if ["cafe", "café", "coffee", "starbucks"].contains(where: name.localizedCaseInsensitiveContains) {
+                return "cup.and.saucer"
+            }
+            return "fork.knife"
         }
     }
 
@@ -76,10 +83,18 @@ struct VenueDirectory: Decodable, Sendable {
     let locations: [CampusVenue]
 
     static func merged(feed: [CampusVenue], additional: [CampusVenue]) -> [CampusVenue] {
+        let details = Dictionary(additional.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let primary = feed.map { venue in
+            guard let extra = details[venue.id] else { return venue }
+            return CampusVenue(id: venue.id, name: venue.name,
+                               building: venue.building.isEmpty ? extra.building : venue.building,
+                               sourceUrl: venue.sourceUrl, kind: venue.kind ?? extra.kind,
+                               detail: venue.detail ?? extra.detail)
+        }
         var ids = Set<String>()
         var names = Set<String>()
         var combined: [CampusVenue] = []
-        for venue in feed + additional {
+        for venue in primary + additional {
             guard !ids.contains(venue.id), !names.contains(venue.directoryKey) else { continue }
             ids.insert(venue.id)
             names.insert(venue.directoryKey)
@@ -90,6 +105,20 @@ struct VenueDirectory: Decodable, Sendable {
             if groups != .orderedSame { return groups == .orderedAscending }
             return left.name.localizedStandardCompare(right.name) == .orderedAscending
         }
+    }
+}
+
+struct MenuQuery {
+    let terms: [String]
+
+    init(_ query: String) {
+        terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    var isEmpty: Bool { terms.isEmpty }
+
+    func matches(_ text: String) -> Bool {
+        terms.allSatisfy { text.localizedStandardContains($0) }
     }
 }
 
@@ -156,7 +185,8 @@ struct MenuItem: Decodable, Sendable {
 }
 
 struct MenuFeed: Sendable {
-    private static let base = URL(string: "https://raw.githubusercontent.com/alejandrorosales07/uf-dining-tracker/menu-data/data/")!
+    private static let base = URL(string: "https://raw.githubusercontent.com/alejandrorosales07/uf-dining-tracker/refs/heads/menu-data/data/")!
+    private static let session = URLSession(configuration: .ephemeral)
 
     func directory() async throws -> (VenueDirectory, Data) {
         let bytes = try await get(Self.base.appendingPathComponent("locations.json"))
@@ -208,6 +238,7 @@ struct MenuFeed: Sendable {
     static func decodeMenu(_ bytes: Data, for day: String) throws -> CampusMenu {
         let menu = try JSONDecoder().decode(CampusMenu.self, from: bytes)
         guard menu.date == day, CampusDay.date(day) != nil else { throw FeedError.invalidDate }
+        guard !menu.venues.isEmpty else { throw FeedError.unavailable }
         return menu
     }
 
@@ -218,12 +249,14 @@ struct MenuFeed: Sendable {
         if url.host == "apiv4.dineoncampus.com" {
             request.setValue("UF-Dining-Tracker/1.0 (+https://github.com/alejandrorosales07/uf-dining-tracker)", forHTTPHeaderField: "User-Agent")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FeedError.unavailable }
+        let (data, response) = try await Self.session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 404 { throw FeedError.notPublished }
+        guard status == 200 else { throw FeedError.unavailable }
         return data
     }
 
-    enum FeedError: Error { case invalidDirectory, invalidDate, unavailable }
+    enum FeedError: Error, Equatable { case invalidDirectory, invalidDate, notPublished, unavailable }
 }
 
 private struct TruckPayload: Decodable {

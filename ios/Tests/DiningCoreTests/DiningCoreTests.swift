@@ -80,4 +80,75 @@ final class DiningCoreTests: XCTestCase {
         XCTAssertNil(FoodInput.nonnegative("NaN"))
         XCTAssertNil(FoodInput.nonnegative(""))
     }
+
+    func testLegacyDiaryCanBeReadWithoutMealOrFavorites() throws {
+        let log = try FoodLog.decodeBackup(Data("""
+        {"goals":{"calories":2000,"protein":150,"carbs":250,"fat":70},
+         "entries":[{"id":"4EE59235-8AF7-43DF-9E1B-19556CA6122E","day":"2026-12-01",
+                     "name":"Soup","portion":"","servings":2,"nutrition":{"calories":125},"qualifiers":{}}]}
+        """.utf8))
+        XCTAssertNil(log.entries[0].meal)
+        XCTAssertTrue(log.favorites.isEmpty)
+        XCTAssertEqual(log.entries[0].total.calories, 250)
+        XCTAssertNil(log.entries[0].total.protein)
+    }
+
+    func testBackupMergeKeepsLocalEditsAndIsIdempotent() throws {
+        var current = FoodLog()
+        var backup = FoodLog()
+        let identity = UUID()
+        let edited = FoodEntry(id: identity, day: "2026-12-01", name: "Cafe soup", venue: nil,
+                               portion: "", servings: 1.5, nutrition: Nutrition(calories: 100),
+                               qualifiers: [:], meal: .lunch)
+        let older = FoodEntry(id: identity, day: edited.day, name: edited.name, venue: nil,
+                               portion: "", servings: 1, nutrition: edited.nutrition, qualifiers: [:])
+        let fresh = FoodEntry(id: UUID(), day: "2026-11-30", name: "Coffee", venue: nil,
+                              portion: "", servings: 1, nutrition: Nutrition(), qualifiers: [:])
+        current.save(edited)
+        current.toggleFavorite("cafe")
+        backup.save(older)
+        backup.save(fresh)
+        backup.toggleFavorite("market")
+        backup.goals.calories = 1800
+        let imported = try FoodLog.decodeBackup(JSONEncoder().encode(backup))
+        current.merge(imported)
+        current.merge(imported)
+        XCTAssertEqual(current.entries, [edited, fresh])
+        XCTAssertEqual(current.goals.calories, 2000)
+        XCTAssertEqual(current.favorites, ["cafe", "market"])
+        var freshInstall = FoodLog()
+        freshInstall.merge(imported)
+        XCTAssertEqual(freshInstall.goals.calories, 1800)
+    }
+
+    func testBackupRejectsDuplicateAndInvalidEntries() throws {
+        var log = FoodLog()
+        let identity = UUID()
+        let valid = FoodEntry(id: identity, day: "2026-12-01", name: "Rice", venue: nil,
+                              portion: "", servings: 1, nutrition: Nutrition(calories: 125), qualifiers: [:])
+        log.entries = [valid, valid]
+        XCTAssertThrowsError(try FoodLog.decodeBackup(JSONEncoder().encode(log)))
+        log.entries = [FoodEntry(id: identity, day: "2026-02-31", name: "Rice", venue: nil,
+                                portion: "", servings: 1, nutrition: Nutrition(calories: -5), qualifiers: [:])]
+        XCTAssertThrowsError(try FoodLog.decodeBackup(JSONEncoder().encode(log)))
+    }
+
+    func testLiveTruckRetainsVenueDetailsAndSearchMatchesAccents() throws {
+        let live = CampusVenue(id: "truck", name: "Café de UF", building: "", sourceUrl: "https://example.org/truck")
+        let extra = CampusVenue(id: "truck", name: "Café de UF", building: "Food Trucks",
+                                sourceUrl: "https://example.org/hours", kind: .foodTruck, detail: "Check the schedule")
+        let merged = VenueDirectory.merged(feed: [live], additional: [extra])
+        XCTAssertEqual(merged.count, 1)
+        let venue = try XCTUnwrap(merged.first)
+        XCTAssertEqual(venue.kind, .foodTruck)
+        XCTAssertEqual(venue.group, "Food Trucks")
+        XCTAssertEqual(venue.sourceUrl, live.sourceUrl)
+        XCTAssertTrue(MenuQuery("cafe   TRUCKS").matches(venue.name + " " + venue.group))
+        XCTAssertFalse(MenuQuery("cafe Friday").matches(venue.name + " " + venue.group))
+    }
+
+    func testEmptyMenuDoesNotReplaceCachedData() {
+        let bytes = Data(#"{"date":"2026-12-01","venues":{}}"#.utf8)
+        XCTAssertThrowsError(try MenuFeed.decodeMenu(bytes, for: "2026-12-01"))
+    }
 }

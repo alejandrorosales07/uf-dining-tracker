@@ -46,6 +46,22 @@
 			isa = PBXBuildFile;
 			fileRef = 795A02A63DC9C1E86758E98F /* Assets.xcassets */;
 		};
+		765BEEF5A35F1FFAFE20674B /* DiningStyle.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = A546FCB8670629D1E1DB46B9 /* DiningStyle.swift */;
+		};
+		2C43C75F2CB4C5E48A311B4B /* SettingsView.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 4755B5EC415C2BB7E21A501B /* SettingsView.swift */;
+		};
+		87EB8CD4A9DD119A723C9544 /* PrivacyInfo.xcprivacy in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 548D6331B9CB75A3D0519EA0 /* PrivacyInfo.xcprivacy */;
+		};
+		1772258509D906544E2B43F1 /* DiningFlowTests.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 7FE9F3B0B4418140ABA08D55 /* DiningFlowTests.swift */;
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -116,6 +132,36 @@
 			path = UFDiningTracker.app;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		A546FCB8670629D1E1DB46B9 /* DiningStyle.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DiningStyle.swift;
+			sourceTree = "<group>";
+		};
+		4755B5EC415C2BB7E21A501B /* SettingsView.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = SettingsView.swift;
+			sourceTree = "<group>";
+		};
+		548D6331B9CB75A3D0519EA0 /* PrivacyInfo.xcprivacy */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xml;
+			path = PrivacyInfo.xcprivacy;
+			sourceTree = "<group>";
+		};
+		7FE9F3B0B4418140ABA08D55 /* DiningFlowTests.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DiningFlowTests.swift;
+			sourceTree = "<group>";
+		};
+		B56273A20BF2BEE1CAD6285F /* UFDiningTrackerUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			path = UFDiningTrackerUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -127,6 +173,8 @@
 				A71B5F5879A50C7268913A7A /* CampusViews.swift */,
 				2D20304CC581DA1C909B6870 /* LogViews.swift */,
 				E640C87AEB2A9218183EFC86 /* FoodEditors.swift */,
+				A546FCB8670629D1E1DB46B9 /* DiningStyle.swift */,
+				4755B5EC415C2BB7E21A501B /* SettingsView.swift */,
 			);
 			name = App;
 			path = "App";
@@ -148,6 +196,7 @@
 				6DF7CFE92ACC571DD434AE77 /* CampusDirectory.json */,
 				02B75A8AEC4DE9C4E3CEE69F /* AdditionalVenues.json */,
 				795A02A63DC9C1E86758E98F /* Assets.xcassets */,
+				548D6331B9CB75A3D0519EA0 /* PrivacyInfo.xcprivacy */,
 			);
 			name = Resources;
 			path = "Resources";
@@ -157,6 +206,7 @@
 			isa = PBXGroup;
 			children = (
 				8ED75D9535787A84FE9F999C /* UFDiningTracker.app */,
+				B56273A20BF2BEE1CAD6285F /* UFDiningTrackerUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -168,7 +218,16 @@
 				9C74FFF92633F95DC111E39B /* DiningCore */,
 				E89B30AA1DC30A6AD8C34610 /* Resources */,
 				4EDC8BFAFC6BD936B849F38C /* Products */,
+				2A0057DD03ADF88276EEC2BE /* UITests */,
 			);
+			sourceTree = "<group>";
+		};
+		2A0057DD03ADF88276EEC2BE /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				7FE9F3B0B4418140ABA08D55 /* DiningFlowTests.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -185,7 +244,15 @@
 				58560BDE3ECF7A63674A9DA0 /* FoodEditors.swift in Sources */,
 				0C70FC848AFFF06903C0B20A /* CampusMenus.swift in Sources */,
 				284497482F3010A690732154 /* FoodLog.swift in Sources */,
+				765BEEF5A35F1FFAFE20674B /* DiningStyle.swift in Sources */,
+				2C43C75F2CB4C5E48A311B4B /* SettingsView.swift in Sources */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C32EB5AB16F8216B8F94F4F6 /* UI test sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (1772258509D906544E2B43F1 /* DiningFlowTests.swift in Sources */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -198,10 +265,29 @@
 				1D0B145900DC8D381FB87BBB /* CampusDirectory.json in Resources */,
 				40E9F55C3E1D54DFDB5BA68C /* AdditionalVenues.json in Resources */,
 				78AF5E2570DB7AC0A60F72C3 /* Assets.xcassets in Resources */,
+				87EB8CD4A9DD119A723C9544 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		022C5904F90BF82A1345ACB3 /* App target proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B8D2338B916FD855775F09A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 70960B0589CDCC6114C2AB0F;
+			remoteInfo = UFDiningTracker;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		4646DEED33D43CF0219A37BB /* App target dependency */ = {
+			isa = PBXTargetDependency;
+			target = 70960B0589CDCC6114C2AB0F /* UFDiningTracker */;
+			targetProxy = 022C5904F90BF82A1345ACB3 /* App target proxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXNativeTarget section */
 		70960B0589CDCC6114C2AB0F /* UFDiningTracker */ = {
@@ -218,12 +304,23 @@
 			productReference = 8ED75D9535787A84FE9F999C /* UFDiningTracker.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A35DCE20F90C062C2CA9A970 /* UFDiningTrackerUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87C0DEB64F0B62F891AA82FA /* UI test configurations */;
+			buildPhases = (C32EB5AB16F8216B8F94F4F6 /* UI test sources */,);
+			buildRules = ();
+			dependencies = (4646DEED33D43CF0219A37BB /* App target dependency */,);
+			name = UFDiningTrackerUITests;
+			productName = UFDiningTrackerUITests;
+			productReference = B56273A20BF2BEE1CAD6285F /* UFDiningTrackerUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
 		B8D2338B916FD855775F09A2 /* Project object */ = {
 			isa = PBXProject;
-			attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+			attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; TargetAttributes = { A35DCE20F90C062C2CA9A970 = { TestTargetID = 70960B0589CDCC6114C2AB0F; }; }; };
 			buildConfigurationList = 9510DEA210D569E4772C2D61 /* Project configuration list */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
@@ -235,6 +332,7 @@
 			projectRoot = "";
 			targets = (
 				70960B0589CDCC6114C2AB0F /* UFDiningTracker */,
+				A35DCE20F90C062C2CA9A970 /* UFDiningTrackerUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -248,6 +346,7 @@
 				ENABLE_TESTABILITY = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
@@ -268,7 +367,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "UF Dining Tracker";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
@@ -290,7 +389,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "UF Dining Tracker";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
@@ -304,6 +403,30 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8724AEBA23819DC8E43DA6C3 /* UI test Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alejandrorosales.ufdining.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = UFDiningTracker;
+			};
+			name = Debug;
+		};
+		EBD23C2F5766FCA8D908A0CA /* UI test Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alejandrorosales.ufdining.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = UFDiningTracker;
 			};
 			name = Release;
 		};
@@ -324,6 +447,15 @@
 			buildConfigurations = (
 				49CF2059FC089A383331E989 /* Target Debug */,
 				85DB3EA4977AD2ACA15445C7 /* Target Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		87C0DEB64F0B62F891AA82FA /* UI test configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8724AEBA23819DC8E43DA6C3 /* UI test Debug */,
+				EBD23C2F5766FCA8D908A0CA /* UI test Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

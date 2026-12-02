@@ -1,13 +1,26 @@
 import Foundation
 import SwiftUI
 
-struct SavedMenu {
-    let value: CampusMenu
+enum MenuAvailability {
+    case checking, published, saved, notPosted, unavailable
+}
+
+struct MenuCopy<Value> {
+    let value: Value
     let isSavedCopy: Bool
 }
 
-struct SavedTruckMenu {
-    let value: VenueMenu
+struct DishMatch: Identifiable {
+    struct ID: Hashable {
+        let venue: String
+        let period: String
+        let item: Int
+    }
+
+    let id: ID
+    let venue: CampusVenue
+    let period: MealPeriod
+    let item: MenuItem
     let isSavedCopy: Bool
 }
 
@@ -42,11 +55,13 @@ final class DiningModel: ObservableObject {
     @Published private(set) var today = CampusDay.key()
     @Published private(set) var tomorrow = CampusDay.key(offset: 1)
     @Published private(set) var locations: [CampusVenue] = []
-    @Published private(set) var menus: [String: SavedMenu] = [:]
-    @Published private(set) var truckMenus: [String: SavedTruckMenu] = [:]
-    @Published private(set) var loadingTruckMenus: Set<String> = []
+    @Published private var menus: [String: MenuCopy<CampusMenu>] = [:]
+    @Published private var truckMenus: [String: MenuCopy<VenueMenu>] = [:]
+    @Published private var loadingTruckMenus: Set<String> = []
+    @Published private var failedDays: [String: MenuAvailability] = [:]
     @Published private(set) var log = FoodLog()
     @Published private(set) var isRefreshing = false
+    @Published private(set) var lastSuccessfulCheck: Date?
     @Published var saveError: String?
 
     private let feed = MenuFeed()
@@ -55,15 +70,29 @@ final class DiningModel: ObservableObject {
     private let diary: LocalFiles?
     private var canWriteDiary = true
     private var lastCheck: Date?
+    #if DEBUG
+    private let usesTestData: Bool
+    #endif
 
     init(bundle: Bundle = .main) {
         let fm = FileManager.default
-        cache = fm.urls(for: .cachesDirectory, in: .userDomainMask).first.map {
-            LocalFiles(directory: $0.appendingPathComponent("UFDiningMenus", isDirectory: true))
+        var cacheFolder = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("UFDiningMenus", isDirectory: true)
+        var diaryFolder = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("UFDiningTracker", isDirectory: true)
+
+        #if DEBUG
+        if let run = ProcessInfo.processInfo.environment["UF_UI_TEST_RUN"], let id = UUID(uuidString: run) {
+            usesTestData = true
+            cacheFolder = nil
+            diaryFolder = fm.temporaryDirectory.appendingPathComponent("UFTests-" + id.uuidString, isDirectory: true)
+        } else {
+            usesTestData = false
         }
-        diary = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first.map {
-            LocalFiles(directory: $0.appendingPathComponent("UFDiningTracker", isDirectory: true))
-        }
+        #endif
+
+        cache = cacheFolder.map(LocalFiles.init)
+        diary = diaryFolder.map(LocalFiles.init)
         extraLocations = Self.bundledDirectory("AdditionalVenues", bundle: bundle)
         let cached = cache.flatMap { try? $0.read("locations.json") }.flatMap { try? MenuFeed.decodeDirectory($0) }
         locations = VenueDirectory.merged(
@@ -72,6 +101,9 @@ final class DiningModel: ObservableObject {
         )
         loadCachedMenus()
         loadDiary()
+        #if DEBUG
+        if usesTestData { loadSimulatorMenus() }
+        #endif
     }
 
     func refresh(force: Bool = false) async {
@@ -83,19 +115,26 @@ final class DiningModel: ObservableObject {
             tomorrow = CampusDay.key(now, offset: 1)
             loadCachedMenus()
         }
+
+        #if DEBUG
+        if usesTestData { return }
+        #endif
+
+        // Retry sooner after an unsuccessful check and avoid overlapping requests.
+        let interval: TimeInterval = failedDays.isEmpty && !menus.values.contains(where: \.isSavedCopy) ? 900 : 120
         guard !isRefreshing,
-              force || dayChanged || lastCheck.map({ now.timeIntervalSince($0) >= 900 }) != false
+              force || dayChanged || lastCheck.map({ now.timeIntervalSince($0) >= interval }) != false
         else { return }
 
         isRefreshing = true
         defer { isRefreshing = false }
-        let requestedTomorrow = tomorrow
+        let next = CampusDay.key(now, offset: 1)
         async let newDirectory = feed.directory()
-        async let dayMenu = feed.menu(day)
-        async let nextMenu = feed.menu(requestedTomorrow)
+        async let dayMenu = fetchMenu(day)
+        async let nextMenu = fetchMenu(next)
         let directory = try? await newDirectory
-        let first = try? await dayMenu
-        let second = try? await nextMenu
+        let first = await dayMenu
+        let second = await nextMenu
         guard !Task.isCancelled else { return }
         lastCheck = now
 
@@ -103,23 +142,65 @@ final class DiningModel: ObservableObject {
             locations = VenueDirectory.merged(feed: directory.locations, additional: extraLocations)
             try? cache?.write(bytes, "locations.json")
         }
-        apply(first, day: day)
-        apply(second, day: requestedTomorrow)
+        apply(first, for: day)
+        apply(second, for: next)
         cache?.pruneMenus(before: CampusDay.key(now, offset: -7))
     }
 
-    func save(_ entry: FoodEntry) -> Bool {
-        var updated = log
-        updated.save(entry)
-        return writeDiary(updated)
+    func availability(for day: String) -> MenuAvailability {
+        if let saved = menus[day] { return saved.isSavedCopy ? .saved : .published }
+        if isRefreshing { return .checking }
+        return failedDays[day] ?? .checking
     }
 
-    func truckKey(_ venue: CampusVenue, day: String) -> String {
-        day + "-truck-" + venue.id
+    func postedCount(for day: String) -> Int {
+        locations.reduce(into: 0) { count, venue in
+            if menu(for: venue, day: day)?.value.hasFood == true { count += 1 }
+        }
+    }
+
+    func menu(for venue: CampusVenue, day: String) -> MenuCopy<VenueMenu>? {
+        let published = menus[day].flatMap { snapshot in
+            snapshot.value.venues[venue.id].map { MenuCopy(value: $0, isSavedCopy: snapshot.isSavedCopy) }
+        }
+        if published?.value.hasFood == true || published?.value.status == "closed" { return published }
+        let truck = truckMenus[truckKey(venue, day: day)]
+        if let truck, truck.value.hasFood || truck.value.status == "closed" || published == nil {
+            return truck
+        }
+        return published
+    }
+
+    func isLoadingTruck(_ venue: CampusVenue, day: String) -> Bool {
+        loadingTruckMenus.contains(truckKey(venue, day: day))
+    }
+
+    func matches(_ query: MenuQuery, day: String, limit: Int) -> [DishMatch] {
+        guard !query.isEmpty, limit > 0 else { return [] }
+        var matches: [DishMatch] = []
+        for venue in locations {
+            guard let menu = menu(for: venue, day: day), menu.value.status != "closed" else { continue }
+            for period in menu.value.periods {
+                for (index, item) in period.items.enumerated() {
+                    guard query.matches([item.name, item.station, venue.name, venue.group].joined(separator: " "))
+                    else { continue }
+                    matches.append(DishMatch(id: .init(venue: venue.id, period: period.id, item: index),
+                                             venue: venue, period: period, item: item,
+                                             isSavedCopy: menu.isSavedCopy || menu.value.status == "stale" || period.stale == true))
+                    if matches.count == limit { return matches }
+                }
+            }
+        }
+        return matches
     }
 
     func refreshTruck(_ venue: CampusVenue, day: String) async {
-        guard venue.kind == .foodTruck, menus[day]?.value.venues[venue.id] == nil,
+        #if DEBUG
+        if usesTestData { return }
+        #endif
+
+        let published = menus[day]?.value.venues[venue.id]
+        guard venue.kind == .foodTruck, published?.hasFood != true, published?.status != "closed",
               venue.id.count == 24, venue.id.allSatisfy(\.isHexDigit), CampusDay.date(day) != nil else { return }
         let key = truckKey(venue, day: day)
         guard loadingTruckMenus.insert(key).inserted else { return }
@@ -128,27 +209,46 @@ final class DiningModel: ObservableObject {
         if truckMenus[key] == nil,
            let bytes = try? cache?.read(key + ".json"),
            let menu = try? MenuFeed.decodeTruckMenu(bytes, locationID: venue.id, day: day) {
-            truckMenus[key] = SavedTruckMenu(value: menu, isSavedCopy: true)
+            truckMenus[key] = MenuCopy(value: menu, isSavedCopy: true)
         }
         let result = try? await feed.truckMenu(locationID: venue.id, day: day)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, day == today || day == tomorrow else { return }
         if let (menu, bytes) = result, menu.hasFood || truckMenus[key]?.value.hasFood != true || menu.status == "closed" {
-            truckMenus[key] = SavedTruckMenu(value: menu, isSavedCopy: false)
+            truckMenus[key] = MenuCopy(value: menu, isSavedCopy: false)
             try? cache?.write(bytes, key + ".json")
         } else if let saved = truckMenus[key] {
-            truckMenus[key] = SavedTruckMenu(value: saved.value, isSavedCopy: true)
+            truckMenus[key] = MenuCopy(value: saved.value, isSavedCopy: true)
         }
     }
 
-    func remove(_ entry: FoodEntry) {
+    func save(_ entry: FoodEntry) -> Bool {
+        var updated = log
+        updated.save(entry)
+        return writeDiary(updated)
+    }
+
+    @discardableResult
+    func remove(_ entry: FoodEntry) -> Bool {
         var updated = log
         updated.remove(entry.id)
-        _ = writeDiary(updated)
+        return writeDiary(updated)
     }
 
     func changeGoals(_ goals: Goals) -> Bool {
         var updated = log
         updated.goals = goals
+        return writeDiary(updated)
+    }
+
+    func toggleFavorite(_ venue: CampusVenue) {
+        var updated = log
+        updated.toggleFavorite(venue.id)
+        _ = writeDiary(updated)
+    }
+
+    func importLog(_ backup: FoodLog) -> Bool {
+        var updated = log
+        updated.merge(backup)
         return writeDiary(updated)
     }
 
@@ -167,23 +267,36 @@ final class DiningModel: ObservableObject {
         }.prefix(5).map { $0 }
     }
 
-    private func apply(_ result: (CampusMenu, Data)?, day: String) {
-        if let (newMenu, bytes) = result {
+    private func truckKey(_ venue: CampusVenue, day: String) -> String { day + "-truck-" + venue.id }
+
+    private func fetchMenu(_ day: String) async -> Result<(CampusMenu, Data), Error> {
+        do { return .success(try await feed.menu(day)) }
+        catch { return .failure(error) }
+    }
+
+    private func apply(_ result: Result<(CampusMenu, Data), Error>, for day: String) {
+        guard day == today || day == tomorrow else { return }
+        switch result {
+        case let .success((newMenu, bytes)):
             try? cache?.write(bytes, day + ".json")
-            if day == today || day == tomorrow {
-                menus[day] = SavedMenu(value: newMenu, isSavedCopy: false)
-            }
-        } else if let old = menus[day] {
-            menus[day] = SavedMenu(value: old.value, isSavedCopy: true)
+            menus[day] = MenuCopy(value: newMenu, isSavedCopy: false)
+            failedDays.removeValue(forKey: day)
+            lastSuccessfulCheck = .now
+        case let .failure(error):
+            failedDays[day] = (error as? MenuFeed.FeedError) == .notPublished ? .notPosted : .unavailable
+            if let old = menus[day] { menus[day] = MenuCopy(value: old.value, isSavedCopy: true) }
         }
     }
 
     private func loadCachedMenus() {
-        menus = menus.filter { $0.key == today || $0.key == tomorrow }
-        for day in [today, tomorrow] where menus[day] == nil {
+        let currentDays = Set([today, tomorrow])
+        menus = menus.filter { currentDays.contains($0.key) }
+        truckMenus = truckMenus.filter { currentDays.contains(String($0.key.prefix(10))) }
+        failedDays = failedDays.filter { currentDays.contains($0.key) }
+        for day in currentDays where menus[day] == nil {
             if let data = try? cache?.read(day + ".json"),
                let menu = try? MenuFeed.decodeMenu(data, for: day) {
-                menus[day] = SavedMenu(value: menu, isSavedCopy: true)
+                menus[day] = MenuCopy(value: menu, isSavedCopy: true)
             }
         }
     }
@@ -191,7 +304,7 @@ final class DiningModel: ObservableObject {
     private func loadDiary() {
         guard let diary else { return }
         do {
-            log = try JSONDecoder().decode(FoodLog.self, from: diary.read("food-log.json"))
+            log = try FoodLog.decodeBackup(diary.read("food-log.json"))
         } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
             // The first launch has no diary yet.
         } catch {
@@ -221,4 +334,22 @@ final class DiningModel: ObservableObject {
               let directory = try? MenuFeed.decodeDirectory(bytes) else { return [] }
         return directory.locations
     }
+
+    #if DEBUG
+    private func loadSimulatorMenus() {
+        guard let hall = locations.first(where: { $0.name.contains("The Eatery") }) else { return }
+        let lunch = MealPeriod(id: "lunch", name: "Lunch", items: [
+            MenuItem(name: "Grilled Chicken Bowl", station: "Grill", portion: "1 bowl",
+                     nutrition: Nutrition(calories: 460, protein: 36, carbs: 49, fat: 13), qualifiers: [:]),
+            MenuItem(name: "Seasonal Fruit Cup", station: "Market", portion: "1 cup",
+                     nutrition: Nutrition(calories: 95, protein: 1, carbs: 24, fat: 0), qualifiers: [:])
+        ], stale: nil, unavailable: nil)
+        let venue = VenueMenu(status: "ready", periods: [lunch])
+        for day in [today, tomorrow] {
+            let menu = CampusMenu(date: day, venues: [hall.id: venue])
+            menus[day] = MenuCopy(value: menu, isSavedCopy: false)
+        }
+        lastSuccessfulCheck = .now
+    }
+    #endif
 }

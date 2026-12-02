@@ -1,29 +1,26 @@
 # UF Dining Tracker for iOS
 
-This SwiftUI app supports iPhone and iPad on iOS or iPadOS 17 and later. Search by location or building, view today's or tomorrow's published menus, and log food with serving adjustments, daily goals, and history.
+The SwiftUI app supports iOS and iPadOS 17 or later. The Today dashboard tracks calories and macros by serving. Campus lets you browse today’s and tomorrow’s menus, search across dishes, and save favorite locations. The food log supports editing, past dates, repeating a meal, and entries with unknown nutrition. Settings includes daily goals and a portable JSON backup.
 
-## Run in Xcode
+## Install for testing
 
-1. Open UFDiningTracker.xcodeproj on a Mac with Xcode.
-2. Select the UFDiningTracker scheme and an iPhone or iPad simulator.
-3. Choose Run.
+1. Open `ios/UFDiningTracker.xcodeproj` on a Mac with Xcode.
+2. Pick the `UFDiningTracker` scheme and an iPhone simulator, then click Run.
+3. For a physical iPhone, select your Apple Account team under Signing & Capabilities. Connect the phone, select it as the run destination, and run the app again.
 
-The iOS build workflow checks the app and provides a simulator download under Artifacts. To install on your own iPhone, select your Apple Account team in Signing & Capabilities and build from Xcode to the connected device. TestFlight or App Store distribution uses Apple Developer Program signing. [Apple distribution guide](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases)
+GitHub Actions tests the main flows on an iPhone simulator and produces the simulator app and screenshots. The screenshots use a deterministic test menu. The release archive check builds for iOS devices without signing. A signed archive and an active Apple Developer Program account are required for TestFlight or App Store distribution. Add the published privacy policy URL to the App Store Connect listing before submission. [Apple distribution guide](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases)
 
-## Menu data
+## Menus and storage
 
-The app reads dated JSON from the menu-data branch. The same scheduled feed also supports the web app. The app refreshes when it opens or returns to the foreground, checks periodically while active, and supports pull to refresh. Menu dates and food logs use Gainesville time. A saved copy remains available after a download. Food logs and goals stay in the app's local storage and are separate from browser logs.
+The app fetches dated data from the public `menu-data` branch. It refreshes on launch, when it returns to the foreground, and periodically while active. Campus also supports pull to refresh. Dates use Gainesville time. Failed downloads can display a previously saved copy for the same date. Official venue links provide service information for listings without a published menu.
 
-The bundled directory contains 46 Florida Fresh Dining locations and 19 additional listings reviewed on November 30, 2026. The live feed can add or update its own locations as the public directory changes. The extra listings cover the three trucks in UF's public hours directory, UF Health and Health Science Center vendors, and event concessions by venue. The app checks Florida Fresh Dining for a published truck menu when you open the truck's listing. Each extra listing links to a public source. Manual logging is available where a menu or nutrition values are unavailable.
+The app bundles 65 locations and merges them with the current campus directory. Food truck schedules, UF Health dining, and game-day concessions are included. The app stores diary entries, goals, and saved places on the device. Backup import adds missing entries and preserves current edits.
 
-- Florida Fresh Dining and Reitz Union. [UF Business Services](https://businessservices.ufl.edu/services/dining/) · [Reitz Union dining](https://union.ufl.edu/visit/dining-retail/)
-- UF Health and Health Science Center. [UF College of Medicine dining listings](https://biomed.med.ufl.edu/students/accepted-students/orientation-and-other-information/health-science-center-and-uf-health-shands-hospital/) · [Opus Coffee locations](https://opuscoffee.com/locations/)
-- Game-day venues. [Florida Gators concessions](https://floridagators.com/sports/2021/9/3/ben-hill-griffin-stadium-concessions) · [O’Connell Center](https://www.oconnellcenter.ufl.edu/faq/)
+- [Florida Fresh Dining](https://businessservices.ufl.edu/services/dining/) · [Reitz Union dining](https://union.ufl.edu/visit/dining-retail/)
+- [UF Health and Health Science Center](https://biomed.med.ufl.edu/students/accepted-students/orientation-and-other-information/health-science-center-and-uf-health-shands-hospital/) · [Opus Coffee](https://opuscoffee.com/locations/)
+- [Florida Gators concessions](https://floridagators.com/sports/2021/9/3/ben-hill-griffin-stadium-concessions) · [O’Connell Center](https://www.oconnellcenter.ufl.edu/faq/)
+- [Privacy policy](PRIVACY.md)
 
-## Test the data models
+## Run the tests
 
-The suite checks Gainesville date rollover, missing nutrition, the directory merge, serving totals, and log history. Run it from the repository root.
-
-~~~bash
-swift test --package-path ios
-~~~
+Run `swift test --package-path ios` from the repository root for the data tests. In Xcode, choose Product → Test with an iPhone simulator to run the signed-out UI tests. Those tests use separate temporary storage and a fixture menu in Debug builds.
