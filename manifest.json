@@ -1,8 +1,8 @@
 {
   "name": "UF Dining Tracker",
   "short_name": "UF Dining",
-  "description": "Track your nutrition from UF dining halls",
-  "start_url": "/",
+  "description": "Browse UF campus menus and track your macros",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0021A5",
   "theme_color": "#0021A5",
@@ -20,5 +20,6 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "scope": "./"
 }
