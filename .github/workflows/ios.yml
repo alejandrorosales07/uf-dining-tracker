@@ -1,0 +1,138 @@
+name: Build UF Dining Tracker for iOS
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Test menu parsing and food logging
+        run: swift test --package-path ios
+
+      - name: Select an iPhone simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          device=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          groups = json.load(sys.stdin)["devices"]
+          for runtime in reversed(list(groups)):
+              devices = [d for d in groups[runtime] if d.get("isAvailable") and d["name"].startswith("iPhone")]
+              if devices:
+                  device = next((d for d in devices if d["name"].endswith(" Pro")), devices[0])
+                  print(device["udid"])
+                  break
+          ')
+          test -n "$device"
+          echo "id=$device" >> "$GITHUB_OUTPUT"
+
+      - name: Test campus search, logging and saved places on iPhone
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/UFDiningTracker.xcodeproj \
+            -scheme UFDiningTracker -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/uf-dining-ios" \
+            -resultBundlePath "$RUNNER_TEMP/UF-Dining-Tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO test
+
+      - name: Export simulator screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/UF-Dining-Tests.xcresult"
+          if [[ -d "$results" ]]; then
+            mkdir -p "$RUNNER_TEMP/uf-dining-screens"
+            xcrun xcresulttool export attachments --path "$results" \
+              --output-path "$RUNNER_TEMP/uf-dining-screens"
+          fi
+
+      - name: Archive the iOS release
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/UFDiningTracker.xcodeproj \
+            -scheme UFDiningTracker -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/UF-Dining-Tracker.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/uf-dining-release" \
+            CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Verify release resources and package the simulator build
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/UF-Dining-Tracker.xcarchive/Products/Applications/UFDiningTracker.app"
+          app="$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app"
+          python3 - "$release" "$app" <<'PY'
+          from pathlib import Path
+          import json
+          import plistlib
+          import sys
+
+          for name in sys.argv[1:]:
+              app = Path(name)
+              places = []
+              for filename in ("CampusDirectory.json", "AdditionalVenues.json"):
+                  places += json.loads((app / filename).read_text())["locations"]
+              assert len(places) >= 65
+              assert len(places) == len({p["id"] for p in places})
+              privacy = plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes())
+              assert privacy["NSPrivacyTracking"] is False
+              info = plistlib.loads((app / "Info.plist").read_bytes())
+              assert info["CFBundleIdentifier"] == "com.alejandrorosales.ufdining"
+              print(f"Verified {app} with {len(places)} dining locations and a privacy manifest")
+          release_info = plistlib.loads((Path(sys.argv[1]) / "Info.plist").read_bytes())
+          assert release_info["DTSDKName"].startswith("iphoneos26")
+          PY
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/UF-Dining-Tracker-Simulator.zip"
+
+      - name: Capture the app in dark mode
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/uf-dining-ios/Build/Products/Debug-iphonesimulator/UFDiningTracker.app"
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl install "$SIMULATOR_ID" "$app"
+          xcrun simctl ui "$SIMULATOR_ID" appearance dark
+          xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" com.alejandrorosales.ufdining
+          mkdir -p "$RUNNER_TEMP/uf-dining-screens"
+          sleep 3
+          xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/uf-dining-screens/Today-Dark.png"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: UF-Dining-Tracker-iOS-Simulator
+          path: ${{ runner.temp }}/UF-Dining-Tracker-Simulator.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: UF-Dining-Tracker-iPhone-Screenshots
+          path: ${{ runner.temp }}/uf-dining-screens/
+          if-no-files-found: ignore

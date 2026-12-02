@@ -1,0 +1,152 @@
+{
+  "locations": [
+    {
+      "id": "6ad785fa9ff1fd40b5e3b3df",
+      "name": "Honey Nitro – Cold Brew Coffee",
+      "building": "Campus Food Trucks",
+      "kind": "foodTruck",
+      "sourceUrl": "https://dineoncampus.com/uf/hours-of-operation",
+      "detail": "Check Florida Fresh Dining for current stops."
+    },
+    {
+      "id": "6ad8b7ccf409aac38ad2e26f",
+      "name": "B’z Gelati",
+      "building": "Campus Food Trucks",
+      "kind": "foodTruck",
+      "sourceUrl": "https://dineoncampus.com/uf/hours-of-operation",
+      "detail": "Check Florida Fresh Dining for current stops."
+    },
+    {
+      "id": "6ada14e1473230b0c4d32296",
+      "name": "Le Petite Beignet",
+      "building": "Campus Food Trucks",
+      "kind": "foodTruck",
+      "sourceUrl": "https://dineoncampus.com/uf/hours-of-operation",
+      "detail": "Check Florida Fresh Dining for current stops."
+    },
+    {
+      "id": "shands-north-cafeteria",
+      "name": "Shands Hospital Cafeteria",
+      "building": "UF Health Shands North Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://biomed.med.ufl.edu/students/accepted-students/orientation-and-other-information/health-science-center-and-uf-health-shands-hospital/#:~:text=Food%20at%20Health%20Science%20Center",
+      "detail": "First-floor food court at 1600 SW Archer Road."
+    },
+    {
+      "id": "shands-north-wendys",
+      "name": "Wendy’s @ Shands Hospital",
+      "building": "UF Health Shands North Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://locations.wendys.com/united-states/fl/gainesville/1600-sw-archer-rd"
+    },
+    {
+      "id": "shands-north-subway",
+      "name": "Subway @ Shands Hospital",
+      "building": "UF Health Shands North Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://restaurants.subway.com/united-states/fl/gainesville/1600-sw-archer-rd"
+    },
+    {
+      "id": "shands-north-smoothie-king",
+      "name": "Smoothie King @ Shands Hospital",
+      "building": "UF Health Shands North Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://locations.smoothieking.com/ll/us/fl/gainsville/1600-sw-archer-rd/"
+    },
+    {
+      "id": "shands-north-opus",
+      "name": "Opus Coffee @ Shands Atrium",
+      "building": "UF Health Shands North Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://opuscoffee.com/locations/",
+      "detail": "Atrium at 1600 SW Archer Road."
+    },
+    {
+      "id": "shands-east-opus",
+      "name": "Opus Coffee @ Heart & Vascular Hospital",
+      "building": "UF Health East Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://opuscoffee.com/locations/",
+      "detail": "Lobby at 1505 SW Archer Road."
+    },
+    {
+      "id": "shands-south-opus",
+      "name": "Opus Coffee @ Shands Cancer Hospital",
+      "building": "UF Health Shands South Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://opuscoffee.com/locations/",
+      "detail": "Cancer Hospital and Adult ER lobby."
+    },
+    {
+      "id": "shands-south-terrace",
+      "name": "Terrace Market Café @ Shands Cancer Hospital",
+      "building": "UF Health Shands South Tower",
+      "kind": "restaurant",
+      "sourceUrl": "https://biomed.med.ufl.edu/students/accepted-students/orientation-and-other-information/health-science-center-and-uf-health-shands-hospital/",
+      "detail": "South Tower at 1515 SW Archer Road."
+    },
+    {
+      "id": "shands-medical-plaza-opus",
+      "name": "Opus Coffee @ Davis Medical Plaza",
+      "building": "UF Health Davis Medical Plaza",
+      "kind": "restaurant",
+      "sourceUrl": "https://opuscoffee.com/locations/",
+      "detail": "Medical Plaza lobby at 2000 SW Archer Road."
+    },
+    {
+      "id": "shands-medical-plaza-subway",
+      "name": "Subway @ Shands Medical Plaza",
+      "building": "UF Health Davis Medical Plaza",
+      "kind": "restaurant",
+      "sourceUrl": "https://restaurants.subway.com/united-states/fl/gainesville/2000-sw-archer-rd"
+    },
+    {
+      "id": "hsc-va-cafeteria",
+      "name": "VA Cafeteria",
+      "building": "Health Science Center Area",
+      "kind": "restaurant",
+      "sourceUrl": "https://biomed.med.ufl.edu/students/accepted-students/orientation-and-other-information/health-science-center-and-uf-health-shands-hospital/",
+      "detail": "Listed by UF at the adjacent VA medical center."
+    },
+    {
+      "id": "athletics-ben-hill-griffin",
+      "name": "Ben Hill Griffin Stadium Concessions",
+      "building": "Athletics Venues",
+      "kind": "concessions",
+      "sourceUrl": "https://floridagators.com/sports/2021/9/3/ben-hill-griffin-stadium-concessions",
+      "detail": "Event-day service. See the stadium guide for individual stands."
+    },
+    {
+      "id": "athletics-oconnell-center",
+      "name": "Stephen C. O’Connell Center Concessions",
+      "building": "Athletics Venues",
+      "kind": "concessions",
+      "sourceUrl": "https://www.oconnellcenter.ufl.edu/faq/",
+      "detail": "Service varies by event."
+    },
+    {
+      "id": "athletics-condron",
+      "name": "Condron Family Ballpark Concessions",
+      "building": "Athletics Venues",
+      "kind": "concessions",
+      "sourceUrl": "https://floridagators.com/sports/2021/2/17/baseball-gameday",
+      "detail": "Game-day service."
+    },
+    {
+      "id": "athletics-pressly-softball",
+      "name": "Katie Seashole Pressly Stadium Concessions",
+      "building": "Athletics Venues",
+      "kind": "concessions",
+      "sourceUrl": "https://floridagators.com/facilities/katie-seashole-pressly-stadium/5",
+      "detail": "Game-day service along the third-base line."
+    },
+    {
+      "id": "athletics-dizney",
+      "name": "Donald R. Dizney Stadium Concessions",
+      "building": "Athletics Venues",
+      "kind": "concessions",
+      "sourceUrl": "https://floridagators.com/sports/2025/2/13/lacrosse-soccer-gameday",
+      "detail": "Game-day service for soccer and lacrosse."
+    }
+  ]
+}
